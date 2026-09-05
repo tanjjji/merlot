@@ -12,7 +12,9 @@ config-driven permission rules, and token streaming.
 ## Layout
 
 ```
-cmd/harness/main.go              entrypoint: wires provider + tools + gate + agent, starts the TUI
+.env.example                     documents every env var; copy to .env and fill in
+.env                              your local secrets (gitignored, never committed)
+cmd/harness/main.go              entrypoint: loads .env, wires provider + tools + gate + agent, starts the TUI
 internal/
   message/                       canonical, provider-agnostic conversation types
   provider/                      Provider interface + request/response types
@@ -333,12 +335,25 @@ never has to reconcile two simultaneous prompts.
 
 ## `cmd/harness/main.go`
 
-Wires it all together: picks a provider from `HARNESS_PROVIDER`
-(`anthropic` — default, needs `ANTHROPIC_API_KEY` — or `ollama`/
-`openai-compat`, pointed at `HARNESS_BASE_URL` with `HARNESS_MODEL`),
-registers all six tools rooted at the process's working directory, builds
-the default `RuleGate`, and starts the Bubble Tea program with
-`tea.WithAltScreen()`.
+Wires it all together: loads a `.env` file from the working directory if
+one exists (via `godotenv`, never overriding variables already set in the
+real environment — a missing `.env` is not an error), picks a provider from
+`HARNESS_PROVIDER` (`anthropic` — default, needs `ANTHROPIC_API_KEY` — or
+`ollama`/`openai-compat`, pointed at `HARNESS_BASE_URL` with
+`HARNESS_MODEL`), registers all six tools rooted at the process's working
+directory, builds the default `RuleGate`, and starts the Bubble Tea program
+with `tea.WithAltScreen()`.
+
+`.env.example` documents every variable; copy it to `.env` and fill in your
+key. `.env` itself is gitignored — it's meant to hold real secrets, never to
+be committed.
+
+### Running it
+
+```sh
+cp .env.example .env   # then fill in ANTHROPIC_API_KEY (or switch to ollama)
+go run ./cmd/harness
+```
 
 ## Testing strategy
 

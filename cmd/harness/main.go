@@ -9,6 +9,7 @@ import (
 	"os"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/joho/godotenv"
 
 	"github.com/tanjjji/merlot/internal/agent"
 	"github.com/tanjjji/merlot/internal/permission"
@@ -55,7 +56,21 @@ func buildTools(workDir string) *tool.Registry {
 	return registry
 }
 
+// loadEnv loads variables from a .env file in the working directory, if
+// one exists. It never overrides variables already set in the real
+// environment, and a missing file is not an error — .env is optional.
+func loadEnv() error {
+	if err := godotenv.Load(); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("loading .env: %w", err)
+	}
+	return nil
+}
+
 func run() error {
+	if err := loadEnv(); err != nil {
+		return err
+	}
+
 	p, err := buildProvider()
 	if err != nil {
 		return err
