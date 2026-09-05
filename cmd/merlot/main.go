@@ -15,7 +15,9 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -113,6 +115,62 @@ const configTemplate = `# merlot global configuration — checked from any direc
 HARNESS_PROVIDER=anthropic
 ANTHROPIC_API_KEY=
 `
+
+// ensureProviderChoice makes the anthropic-vs-local decision at runtime
+// instead of requiring HARNESS_PROVIDER to be set before merlot starts:
+// if it's already set (real env var, local .env, or the global config
+// file — loadEnv resolves all three before this runs), that choice stands
+// and nothing is asked. Otherwise, on a real terminal, it prompts once and
+// saves the answer to the global config so future runs never ask again.
+// Non-interactively (no TTY) it leaves HARNESS_PROVIDER unset, and
+// buildProvider's own default (Anthropic) applies, matching prior behavior
+// for scripted/CI use.
+func ensureProviderChoice() error {
+	if os.Getenv("HARNESS_PROVIDER") != "" {
+		return nil
+	}
+	if !term.IsTerminal(int(os.Stdin.Fd())) {
+		return nil
+	}
+
+	choice, err := promptProviderChoice(os.Stdin)
+	if err != nil {
+		return fmt.Errorf("reading provider choice: %w", err)
+	}
+
+	path, err := saveGlobalConfigValue("HARNESS_PROVIDER", choice)
+	if err != nil {
+		return fmt.Errorf("saving provider choice: %w", err)
+	}
+	fmt.Fprintf(os.Stderr, "saved to %s\n", path)
+
+	os.Setenv("HARNESS_PROVIDER", choice)
+	return nil
+}
+
+// promptProviderChoice asks which provider to use, reading one line from r.
+// Any answer other than "2"/"ollama"/"openai-compat" defaults to Anthropic,
+// including a blank line — so pressing Enter picks the default rather than
+// erroring. Takes an io.Reader (rather than reading os.Stdin directly) so
+// the parsing logic is unit-testable without a real terminal.
+func promptProviderChoice(r io.Reader) (string, error) {
+	fmt.Fprintln(os.Stderr, "Which model provider should merlot use?")
+	fmt.Fprintln(os.Stderr, "  1) Anthropic (default; needs an API key)")
+	fmt.Fprintln(os.Stderr, "  2) Ollama / a local OpenAI-compatible endpoint")
+	fmt.Fprint(os.Stderr, "> ")
+
+	line, err := bufio.NewReader(r).ReadString('\n')
+	if err != nil && err != io.EOF {
+		return "", err
+	}
+
+	switch strings.TrimSpace(line) {
+	case "2", "ollama", "openai-compat":
+		return "ollama", nil
+	default:
+		return "anthropic", nil
+	}
+}
 
 // resolveMissingConfig handles a "provider not configured" error from
 // buildProvider. When stdin is a real terminal, it prompts for the missing
@@ -247,6 +305,10 @@ func targetDir() (string, error) {
 
 func run() error {
 	if err := loadEnv(); err != nil {
+		return err
+	}
+
+	if err := ensureProviderChoice(); err != nil {
 		return err
 	}
 

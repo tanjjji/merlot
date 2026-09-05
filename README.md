@@ -335,51 +335,54 @@ never has to reconcile two simultaneous prompts.
 
 ## `cmd/merlot/main.go`
 
-Wires it all together: loads configuration (see "Configuration" below),
-picks a provider from `HARNESS_PROVIDER` (`anthropic` — default, needs
-`ANTHROPIC_API_KEY` — or `ollama`/`openai-compat`, pointed at
-`HARNESS_BASE_URL` with `HARNESS_MODEL`), resolves the directory to operate
-on, registers all six tools rooted there, builds the default `RuleGate`,
-and starts the Bubble Tea program with `tea.WithAltScreen()`.
+Wires it all together: loads configuration and resolves which provider to
+use (see "Configuration" below), builds it, resolves the directory to
+operate on, registers all six tools rooted there, builds the default
+`RuleGate`, and starts the Bubble Tea program with `tea.WithAltScreen()`.
 
 ### Configuration
 
-`loadEnv` (in `main.go`) checks two places, in order, via `godotenv` —
-neither ever overrides a variable already set in the real shell
-environment, and a missing file at either location is not an error:
+Nothing about provider selection or credentials needs to be decided before
+`merlot` starts — `HARNESS_PROVIDER`/`ANTHROPIC_API_KEY` set in the real
+environment are honored if present (so scripted/CI use is unaffected), but
+if they're not, `merlot` figures it out interactively at runtime instead of
+just erroring:
 
-1. **`.env` in the current working directory** — for per-project overrides,
-   e.g. developing merlot itself, or pinning one project to a different
-   model. Only applies when you invoke `merlot` from that directory.
-2. **`~/.config/merlot/.env`** — checked regardless of where `merlot` is
-   invoked from or which directory it's told to edit. This is what makes
-   "install once, run `merlot .` from any project" actually work: without
-   it, an installed `merlot` run from inside some other project would find
-   no local `.env` and fail with "ANTHROPIC_API_KEY is not set," since a
-   key living only in `merlot`'s own repo directory is invisible from
-   anywhere else.
+**1. `loadEnv`** checks two files, in order, via `godotenv` — neither ever
+overrides a variable already set in the real shell environment, and a
+missing file at either location is not an error:
 
-`.env.example` documents every variable — copy it to whichever of the two
-locations fits how you're using merlot, and fill in your key. Neither
-resulting file should ever be committed (`.env` is gitignored in this repo;
-`~/.config/merlot/.env` lives outside it entirely).
+- **`.env` in the current working directory** — for per-project overrides,
+  e.g. developing merlot itself, or pinning one project to a different
+  model. Only applies when you invoke `merlot` from that directory.
+- **`~/.config/merlot/.env`** — checked regardless of where `merlot` is
+  invoked from or which directory it's told to edit. This is what makes
+  "install once, run `merlot .` from any project" actually work: without
+  it, an installed `merlot` run from inside some other project would find
+  no local `.env` and fail with "ANTHROPIC_API_KEY is not set," since a
+  key living only in `merlot`'s own repo directory is invisible from
+  anywhere else.
 
-`go install` has no post-install hook — it only compiles and copies the
-binary, so it can't create or populate this file for you (there's no
-equivalent of an npm `postinstall` script in the Go toolchain). Instead,
-`merlot` handles first-run setup itself, in `resolveMissingConfig`: when
-`buildProvider` fails for a missing `ANTHROPIC_API_KEY` —
+**2. `ensureProviderChoice`** — if `HARNESS_PROVIDER` still isn't set after
+step 1 and stdin is a real terminal, prompts once ("Anthropic" or
+"Ollama / a local OpenAI-compatible endpoint"; a blank answer defaults to
+Anthropic) and saves the answer to `~/.config/merlot/.env` via
+`saveGlobalConfigValue`, so every later run already has it and is never
+asked again. The prompt-parsing logic itself (`promptProviderChoice`) takes
+a plain `io.Reader` rather than reading `os.Stdin` directly, specifically
+so it's unit-testable (`cmd/merlot/main_test.go`) without a real terminal.
+Non-interactively (no TTY), this step is skipped and `buildProvider`'s own
+default (Anthropic) applies, matching prior behavior for scripted/CI use.
 
-- **stdin is a real terminal** (the normal case): it prompts right there
-  (`term.ReadPassword`, so the key is never echoed to the screen or left in
-  shell history), writes it into `~/.config/merlot/.env` (creating the file
-  from the starter template first if needed, or updating just that one
-  line if the file already exists), sets it in the process environment, and
-  retries `buildProvider` — the TUI then launches immediately in the same
-  run, no restart needed.
-- **stdin isn't a terminal** (CI, a pipe, no TTY to prompt on): falls back
-  to creating the template file (if missing) and naming its exact path in
-  the error, since there's nothing to interactively ask in that case.
+**3. `resolveMissingConfig`** — if `buildProvider` then still fails (the
+Anthropic path needs `ANTHROPIC_API_KEY`; the Ollama path has no required
+key, so this never triggers for it) and stdin is a real terminal, prompts
+for the key with `term.ReadPassword` (never echoed to the screen or left in
+shell history), saves it the same way, sets it in the process environment,
+and retries `buildProvider` — the TUI launches immediately in the same run,
+no restart needed. Non-interactively, this falls back to creating the
+template file (if missing) and naming its exact path in the error, since
+there's nothing to interactively ask in that case.
 
 ## Building, running, and testing
 
