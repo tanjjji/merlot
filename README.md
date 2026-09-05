@@ -335,26 +335,63 @@ never has to reconcile two simultaneous prompts.
 
 ## `cmd/merlot/main.go`
 
-Wires it all together: loads a `.env` file from the current working
-directory if one exists (via `godotenv`, never overriding variables already
-set in the real environment — a missing `.env` is not an error), picks a
-provider from `HARNESS_PROVIDER` (`anthropic` — default, needs
+Wires it all together: loads configuration (see "Configuration" below),
+picks a provider from `HARNESS_PROVIDER` (`anthropic` — default, needs
 `ANTHROPIC_API_KEY` — or `ollama`/`openai-compat`, pointed at
 `HARNESS_BASE_URL` with `HARNESS_MODEL`), resolves the directory to operate
 on, registers all six tools rooted there, builds the default `RuleGate`,
 and starts the Bubble Tea program with `tea.WithAltScreen()`.
 
-`.env.example` documents every variable; copy it to `.env` and fill in your
-key. `.env` itself is gitignored — it's meant to hold real secrets, never to
-be committed.
+### Configuration
+
+`loadEnv` (in `main.go`) checks two places, in order, via `godotenv` —
+neither ever overrides a variable already set in the real shell
+environment, and a missing file at either location is not an error:
+
+1. **`.env` in the current working directory** — for per-project overrides,
+   e.g. developing merlot itself, or pinning one project to a different
+   model. Only applies when you invoke `merlot` from that directory.
+2. **`~/.config/merlot/.env`** — checked regardless of where `merlot` is
+   invoked from or which directory it's told to edit. This is what makes
+   "install once, run `merlot .` from any project" actually work: without
+   it, an installed `merlot` run from inside some other project would find
+   no local `.env` and fail with "ANTHROPIC_API_KEY is not set," since a
+   key living only in `merlot`'s own repo directory is invisible from
+   anywhere else.
+
+`.env.example` documents every variable — copy it to whichever of the two
+locations fits how you're using merlot, and fill in your key. Neither
+resulting file should ever be committed (`.env` is gitignored in this repo;
+`~/.config/merlot/.env` lives outside it entirely).
+
+`go install` has no post-install hook — it only compiles and copies the
+binary, so it can't create or populate this file for you (there's no
+equivalent of an npm `postinstall` script in the Go toolchain). Instead,
+`merlot` handles first-run setup itself, in `resolveMissingConfig`: when
+`buildProvider` fails for a missing `ANTHROPIC_API_KEY` —
+
+- **stdin is a real terminal** (the normal case): it prompts right there
+  (`term.ReadPassword`, so the key is never echoed to the screen or left in
+  shell history), writes it into `~/.config/merlot/.env` (creating the file
+  from the starter template first if needed, or updating just that one
+  line if the file already exists), sets it in the process environment, and
+  retries `buildProvider` — the TUI then launches immediately in the same
+  run, no restart needed.
+- **stdin isn't a terminal** (CI, a pipe, no TTY to prompt on): falls back
+  to creating the template file (if missing) and naming its exact path in
+  the error, since there's nothing to interactively ask in that case.
 
 ## Building, running, and testing
 
-`.env` setup (once, for any of the modes below):
+For developing merlot itself from within this repo:
 
 ```sh
 cp .env.example .env   # then fill in ANTHROPIC_API_KEY (or switch to ollama)
 ```
+
+Using the installed binary from other projects doesn't need this step —
+see "Install locally" below, which bootstraps `~/.config/merlot/.env` for
+you on first run.
 
 ### Run without installing
 
@@ -386,7 +423,9 @@ GOBIN=$HOME/.local/bin go install ./cmd/merlot
 ```
 
 After that, `merlot ./path/to/project` works from any directory, in any
-shell session, no `go run`/`./merlot` needed.
+shell session, no `go run`/`./merlot` needed. The first time it runs
+without a key configured anywhere, it'll just prompt for one (hidden input)
+and save it — see "Configuration" above.
 
 **Reinstalling after code changes**: `go install` always rebuilds from
 current source, so re-running the exact same command overwrites the old
