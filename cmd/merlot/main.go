@@ -1,12 +1,22 @@
-// Command harness is a minimal, model-agnostic agentic coding CLI: it wires
+// Command merlot is a minimal, model-agnostic agentic coding CLI: it wires
 // a provider (Anthropic or any OpenAI-compatible endpoint), the six
 // built-in tools, a permission gate, and the agent loop into a Bubble Tea
 // TUI.
+//
+// Usage:
+//
+//	merlot [path]
+//
+// With no argument it operates on the current working directory. With a
+// path argument, it operates on that directory instead — .env is still
+// loaded from the current working directory (wherever you invoke merlot
+// from), independent of which directory it's told to edit.
 package main
 
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/joho/godotenv"
@@ -56,14 +66,36 @@ func buildTools(workDir string) *tool.Registry {
 	return registry
 }
 
-// loadEnv loads variables from a .env file in the working directory, if
-// one exists. It never overrides variables already set in the real
-// environment, and a missing file is not an error — .env is optional.
+// loadEnv loads variables from a .env file in the current working
+// directory, if one exists. It never overrides variables already set in
+// the real environment, and a missing file is not an error — .env is
+// optional. This is independent of the target directory merlot is asked
+// to edit: your API key lives with the invocation, not the project.
 func loadEnv() error {
 	if err := godotenv.Load(); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("loading .env: %w", err)
 	}
 	return nil
+}
+
+// targetDir resolves the directory merlot should operate on: the first CLI
+// argument if given, otherwise the current working directory.
+func targetDir() (string, error) {
+	if len(os.Args) > 1 {
+		abs, err := filepath.Abs(os.Args[1])
+		if err != nil {
+			return "", fmt.Errorf("resolving path %q: %w", os.Args[1], err)
+		}
+		info, err := os.Stat(abs)
+		if err != nil {
+			return "", fmt.Errorf("target directory %q: %w", abs, err)
+		}
+		if !info.IsDir() {
+			return "", fmt.Errorf("target %q is not a directory", abs)
+		}
+		return abs, nil
+	}
+	return os.Getwd()
 }
 
 func run() error {
@@ -76,9 +108,9 @@ func run() error {
 		return err
 	}
 
-	workDir, err := os.Getwd()
+	workDir, err := targetDir()
 	if err != nil {
-		return fmt.Errorf("getwd: %w", err)
+		return err
 	}
 
 	a := agent.New(p, buildTools(workDir), permission.NewRuleGate(permission.DefaultRules))
@@ -94,7 +126,7 @@ func run() error {
 
 func main() {
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "harness:", err)
+		fmt.Fprintln(os.Stderr, "merlot:", err)
 		os.Exit(1)
 	}
 }

@@ -1,4 +1,4 @@
 .env
 
 # Build artifacts
-/harness
+/merlot

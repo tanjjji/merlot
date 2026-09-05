@@ -14,7 +14,7 @@ config-driven permission rules, and token streaming.
 ```
 .env.example                     documents every env var; copy to .env and fill in
 .env                              your local secrets (gitignored, never committed)
-cmd/harness/main.go              entrypoint: loads .env, wires provider + tools + gate + agent, starts the TUI
+cmd/merlot/main.go                entrypoint: loads .env, wires provider + tools + gate + agent, starts the TUI
 internal/
   message/                       canonical, provider-agnostic conversation types
   provider/                      Provider interface + request/response types
@@ -333,29 +333,80 @@ from under a pending prompt). Since tool calls in a turn run sequentially
 (see above), there is only ever at most one `pendingAsk` at a time — the UI
 never has to reconcile two simultaneous prompts.
 
-## `cmd/harness/main.go`
+## `cmd/merlot/main.go`
 
-Wires it all together: loads a `.env` file from the working directory if
-one exists (via `godotenv`, never overriding variables already set in the
-real environment — a missing `.env` is not an error), picks a provider from
-`HARNESS_PROVIDER` (`anthropic` — default, needs `ANTHROPIC_API_KEY` — or
-`ollama`/`openai-compat`, pointed at `HARNESS_BASE_URL` with
-`HARNESS_MODEL`), registers all six tools rooted at the process's working
-directory, builds the default `RuleGate`, and starts the Bubble Tea program
-with `tea.WithAltScreen()`.
+Wires it all together: loads a `.env` file from the current working
+directory if one exists (via `godotenv`, never overriding variables already
+set in the real environment — a missing `.env` is not an error), picks a
+provider from `HARNESS_PROVIDER` (`anthropic` — default, needs
+`ANTHROPIC_API_KEY` — or `ollama`/`openai-compat`, pointed at
+`HARNESS_BASE_URL` with `HARNESS_MODEL`), resolves the directory to operate
+on, registers all six tools rooted there, builds the default `RuleGate`,
+and starts the Bubble Tea program with `tea.WithAltScreen()`.
 
 `.env.example` documents every variable; copy it to `.env` and fill in your
 key. `.env` itself is gitignored — it's meant to hold real secrets, never to
 be committed.
 
-### Running it
+## Building, running, and testing
+
+`.env` setup (once, for any of the modes below):
 
 ```sh
 cp .env.example .env   # then fill in ANTHROPIC_API_KEY (or switch to ollama)
-go run ./cmd/harness
 ```
 
-## Testing strategy
+### Run without installing
+
+For quick iteration while developing — compiles and runs in one step, no
+binary left behind:
+
+```sh
+go run ./cmd/merlot                  # operate on the current directory
+go run ./cmd/merlot /path/to/project # operate on another directory instead
+```
+
+### Build a binary
+
+```sh
+go build -o merlot ./cmd/merlot
+./merlot /path/to/project
+```
+
+### Install locally (`merlot` from anywhere)
+
+`go install` puts the binary wherever `GOBIN` points, or `$GOPATH/bin` if
+`GOBIN` is unset — check with `go env GOBIN GOPATH`. That directory needs to
+be on your `PATH` for the plain `merlot` command to resolve; if it isn't,
+either add it to `PATH` once, or point `GOBIN` at a directory that's
+already there (e.g. `~/.local/bin` on most Linux setups):
+
+```sh
+GOBIN=$HOME/.local/bin go install ./cmd/merlot
+```
+
+After that, `merlot ./path/to/project` works from any directory, in any
+shell session, no `go run`/`./merlot` needed.
+
+**Reinstalling after code changes**: `go install` always rebuilds from
+current source, so re-running the exact same command overwrites the old
+binary in place — there's no separate "update" step:
+
+```sh
+GOBIN=$HOME/.local/bin go install ./cmd/merlot
+```
+
+Do this after every change you want to test through the installed `merlot`
+command rather than via `go run`. `which merlot` confirms which binary a
+plain `merlot` invocation resolves to, in case more than one is on `PATH`.
+
+### Test
+
+```sh
+go build ./... && go vet ./... && go test -race ./...
+```
+
+What's actually covered, layer by layer:
 
 - **Tools** (`internal/tool/*_test.go`): table-driven, one file per tool,
   real filesystem via `t.TempDir()`.
@@ -380,12 +431,6 @@ go run ./cmd/harness
   synthetic messages (no real terminal) to check permission prompts block
   input correctly and resolve to the right channel value, and that tool
   call/result messages append the expected log entries.
-
-Run everything with:
-
-```sh
-go build ./... && go vet ./... && go test -race ./...
-```
 
 ## Non-goals (by design, not oversight)
 
