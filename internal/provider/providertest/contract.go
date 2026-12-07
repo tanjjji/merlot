@@ -1,6 +1,3 @@
-// Package providertest holds a shared table of scenarios used to test every
-// provider.Provider adapter against the same expected canonical output,
-// proving the abstraction doesn't leak wire-format details.
 package providertest
 
 import (
@@ -11,16 +8,11 @@ import (
 	"github.com/tanjjji/merlot/internal/provider"
 )
 
-// ExpectedToolCall describes a tool call the adapter's parsed response
-// should contain. ID is intentionally not compared: it's backend-assigned.
 type ExpectedToolCall struct {
 	Name  string
-	Input string // expected JSON, compared structurally
+	Input string
 }
 
-// Scenario is one logical exchange, expressed as a canonical request plus
-// the canonical response every conforming adapter must produce when its
-// backend replies with the equivalent wire-format message.
 type Scenario struct {
 	Name         string
 	Request      provider.CompleteRequest
@@ -29,7 +21,6 @@ type Scenario struct {
 	WantToolCall *ExpectedToolCall
 }
 
-// Scenarios is the shared contract every adapter test builds fixtures for.
 var Scenarios = []Scenario{
 	{
 		Name: "plain text reply",
@@ -47,14 +38,14 @@ var Scenarios = []Scenario{
 		Request: provider.CompleteRequest{
 			System: "You are a helpful assistant.",
 			Messages: []message.Message{
-				{Role: message.RoleUser, Content: []message.ContentBlock{message.TextBlock{Text: "read foo.txt"}}},
+				{Role: message.RoleUser, Content: []message.ContentBlock{message.TextBlock{Text: "list files"}}},
 			},
 			Tools: []provider.ToolDefinition{
-				{Name: "Read", Description: "Read a file", InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}}}`)},
+				{Name: "Bash", Description: "Run a shell command", InputSchema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"}}}`)},
 			},
 		},
 		WantStop:     provider.StopToolUse,
-		WantToolCall: &ExpectedToolCall{Name: "Read", Input: `{"path":"foo.txt"}`},
+		WantToolCall: &ExpectedToolCall{Name: "Bash", Input: `{"command":"ls"}`},
 	},
 	{
 		Name: "max tokens truncation",
@@ -68,7 +59,6 @@ var Scenarios = []Scenario{
 	},
 }
 
-// AssertResponse checks got against the scenario's expectations.
 func AssertResponse(t *testing.T, scenario Scenario, got provider.CompleteResponse) {
 	t.Helper()
 

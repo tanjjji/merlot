@@ -1,5 +1,3 @@
-// Package tool defines the Tool interface implemented by every built-in
-// tool and the Registry the agent loop uses to look them up.
 package tool
 
 import (
@@ -51,10 +49,6 @@ func (r *Registry) Definitions() []provider.ToolDefinition {
 	return defs
 }
 
-// ErrorResultf builds an error Result with a formatted message, and the
-// matching error to return alongside it. Tools use this for expected,
-// user-facing failures (bad path, ambiguous match, etc) as opposed to
-// unexpected errors.
 func ErrorResultf(format string, args ...any) Result {
 	return Result{Content: fmt.Sprintf(format, args...), IsError: true}
 }

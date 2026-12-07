@@ -10,8 +10,6 @@ import (
 	"github.com/tanjjji/merlot/internal/provider/providertest"
 )
 
-// fixtures maps each shared scenario name to the OpenAI-compatible
-// chat/completions response its fake backend should return.
 var fixtures = map[string]wireResponse{
 	"plain text reply": {
 		Choices: []wireChoice{{
@@ -24,7 +22,7 @@ var fixtures = map[string]wireResponse{
 			Message: wireMessage{
 				Role: "assistant",
 				ToolCalls: []wireToolCall{
-					{ID: "call_1", Type: "function", Function: wireFunctionCall{Name: "Read", Arguments: `{"path":"foo.txt"}`}},
+					{ID: "call_1", Type: "function", Function: wireFunctionCall{Name: "Bash", Arguments: `{"command":"ls"}`}},
 				},
 			},
 			FinishReason: "tool_calls",

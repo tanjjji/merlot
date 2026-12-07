@@ -1,34 +1,56 @@
 package main
 
 import (
-	"strings"
 	"testing"
+
+	"github.com/tanjjji/merlot/internal/provider/anthropic"
+	"github.com/tanjjji/merlot/internal/provider/openaicompat"
 )
 
-func TestPromptProviderChoice(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		want  string
-	}{
-		{"blank line defaults to anthropic", "\n", "anthropic"},
-		{"explicit 1 is anthropic", "1\n", "anthropic"},
-		{"garbage input defaults to anthropic", "nonsense\n", "anthropic"},
-		{"2 selects ollama", "2\n", "ollama"},
-		{"the word ollama selects ollama", "ollama\n", "ollama"},
-		{"openai-compat selects ollama", "openai-compat\n", "ollama"},
-		{"surrounding whitespace is trimmed", "  2  \n", "ollama"},
-		{"no trailing newline (EOF) still parses", "2", "ollama"},
-	}
+func setConfig(t *testing.T, kind, baseURL, model string) {
+	t.Helper()
+	t.Setenv("MODEL_PROVIDER", kind)
+	t.Setenv("MODEL_BASE_URL", baseURL)
+	t.Setenv("MODEL_API_KEY", "")
+	t.Setenv("MODEL_NAME", model)
+}
 
-	for _, tc := range tests {
+func TestBuildProvider(t *testing.T) {
+	t.Run("anthropic", func(t *testing.T) {
+		setConfig(t, "anthropic", "http://example", "some-model")
+		p, err := buildProvider()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := p.(*anthropic.Adapter); !ok {
+			t.Errorf("got %T, want *anthropic.Adapter", p)
+		}
+	})
+
+	t.Run("openai", func(t *testing.T) {
+		setConfig(t, "openai", "http://example/v1", "some-model")
+		p, err := buildProvider()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := p.(*openaicompat.Adapter); !ok {
+			t.Errorf("got %T, want *openaicompat.Adapter", p)
+		}
+	})
+
+	failures := []struct {
+		name, kind, baseURL, model string
+	}{
+		{"unknown provider", "other", "http://example", "some-model"},
+		{"empty provider", "", "http://example", "some-model"},
+		{"missing base url", "anthropic", "", "some-model"},
+		{"missing model", "openai", "http://example/v1", ""},
+	}
+	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := promptProviderChoice(strings.NewReader(tc.input))
-			if err != nil {
-				t.Fatalf("promptProviderChoice: %v", err)
-			}
-			if got != tc.want {
-				t.Errorf("promptProviderChoice(%q) = %q, want %q", tc.input, got, tc.want)
+			setConfig(t, tc.kind, tc.baseURL, tc.model)
+			if _, err := buildProvider(); err == nil {
+				t.Error("expected an error")
 			}
 		})
 	}

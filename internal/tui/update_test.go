@@ -6,15 +6,13 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/tanjjji/merlot/internal/agent"
-	"github.com/tanjjji/merlot/internal/permission"
 	"github.com/tanjjji/merlot/internal/tool"
 )
 
 func newTestModel(t *testing.T) *Model {
 	t.Helper()
-	a := agent.New(nil, tool.NewRegistry(), permission.NewRuleGate(permission.DefaultRules))
+	a := agent.New(nil, tool.NewRegistry())
 	m := NewModel(a)
-	// Give the viewport a size so appendLog's render path is exercised.
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	return updated.(*Model)
 }
@@ -23,7 +21,7 @@ func TestUpdate_PermissionRequestShowsPromptAndBlocksInput(t *testing.T) {
 	m := newTestModel(t)
 	respond := make(chan bool, 1)
 
-	updated, _ := m.Update(permissionRequestMsg{toolName: "Bash", description: "run: ls", respond: respond})
+	updated, _ := m.Update(permissionRequestMsg{toolName: "Bash", description: `{"command":"ls"}`, respond: respond})
 	m = updated.(*Model)
 
 	if m.pendingAsk == nil {
@@ -37,7 +35,7 @@ func TestUpdate_PermissionRequestShowsPromptAndBlocksInput(t *testing.T) {
 func TestUpdate_ApprovingPermissionSendsTrueAndClearsPrompt(t *testing.T) {
 	m := newTestModel(t)
 	respond := make(chan bool, 1)
-	updated, _ := m.Update(permissionRequestMsg{toolName: "Bash", description: "run: ls", respond: respond})
+	updated, _ := m.Update(permissionRequestMsg{toolName: "Bash", description: `{"command":"ls"}`, respond: respond})
 	m = updated.(*Model)
 
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y")})
@@ -59,7 +57,7 @@ func TestUpdate_ApprovingPermissionSendsTrueAndClearsPrompt(t *testing.T) {
 func TestUpdate_DenyingPermissionSendsFalse(t *testing.T) {
 	m := newTestModel(t)
 	respond := make(chan bool, 1)
-	updated, _ := m.Update(permissionRequestMsg{toolName: "Edit", description: "edit foo.go", respond: respond})
+	updated, _ := m.Update(permissionRequestMsg{toolName: "Bash", description: `{"command":"rm foo.go"}`, respond: respond})
 	m = updated.(*Model)
 
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("n")})
@@ -97,9 +95,9 @@ func TestUpdate_EnterIsIgnoredWhileProcessing(t *testing.T) {
 func TestUpdate_ToolCallAndResultAppendLogEntries(t *testing.T) {
 	m := newTestModel(t)
 
-	updated, _ := m.Update(toolCallStartedMsg{name: "Read", input: []byte(`{"path":"a.go"}`)})
+	updated, _ := m.Update(toolCallStartedMsg{name: "Bash", input: []byte(`{"command":"ls"}`)})
 	m = updated.(*Model)
-	updated, _ = m.Update(toolCallFinishedMsg{name: "Read", result: tool.Result{Content: "ok"}})
+	updated, _ = m.Update(toolCallFinishedMsg{name: "Bash", result: tool.Result{Content: "ok"}})
 	m = updated.(*Model)
 
 	if len(m.log) < 2 {

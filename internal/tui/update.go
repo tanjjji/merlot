@@ -11,7 +11,7 @@ import (
 	"github.com/tanjjji/merlot/internal/tool"
 )
 
-const viewportHeaderFooterLines = 3 // input line + spacing, reserved at the bottom
+const viewportHeaderFooterLines = 3
 
 func (m *Model) appendLog(kind entryKind, text string) {
 	m.log = append(m.log, logEntry{kind: kind, text: text})
@@ -76,7 +76,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	// A pending permission prompt takes over the keyboard until resolved.
 	if m.pendingAsk != nil {
 		switch msg.String() {
 		case "y", "Y":
@@ -109,10 +108,6 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.appendLog(entryUser, input)
 		m.processing = true
 
-		// Context and the agent's progress callbacks are set up here, on
-		// Update's single goroutine, and only read (never mutated) from the
-		// Cmd's goroutine below — the goroutine spawn is what establishes
-		// the happens-before edge that makes that safe.
 		ctx, cancel := context.WithCancel(context.Background())
 		m.cancelTurn = cancel
 		m.agent.OnToolCall = func(name string, in json.RawMessage) {
@@ -141,17 +136,13 @@ func (m *Model) resolvePending(approved bool) {
 	pending.respond <- approved
 }
 
-// runTurnCmd runs the agent loop in its own goroutine (as every tea.Cmd
-// does), so a blocking Provider.Complete call or a blocked PermissionAsker
-// never freezes the UI's event loop. Progress is streamed back via
-// m.program.Send from inside the agent's callbacks.
 func (m *Model) runTurnCmd(ctx context.Context, cancel context.CancelFunc, input string) tea.Cmd {
 	return func() tea.Msg {
 		defer cancel()
 
-		asker := func(toolName, description string) bool {
+		asker := func(toolName string, input json.RawMessage) bool {
 			respond := make(chan bool, 1)
-			m.program.Send(permissionRequestMsg{toolName: toolName, description: description, respond: respond})
+			m.program.Send(permissionRequestMsg{toolName: toolName, description: string(input), respond: respond})
 			select {
 			case approved := <-respond:
 				return approved

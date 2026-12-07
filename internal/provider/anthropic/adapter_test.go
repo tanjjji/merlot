@@ -10,8 +10,6 @@ import (
 	"github.com/tanjjji/merlot/internal/provider/providertest"
 )
 
-// fixtures maps each shared scenario name to the Anthropic wire-format
-// response its fake backend should return.
 var fixtures = map[string]wireResponse{
 	"plain text reply": {
 		Content:    []wireContentBlock{{Type: "text", Text: "hi there"}},
@@ -19,7 +17,7 @@ var fixtures = map[string]wireResponse{
 	},
 	"single tool call": {
 		Content: []wireContentBlock{
-			{Type: "tool_use", ID: "toolu_1", Name: "Read", Input: json.RawMessage(`{"path":"foo.txt"}`)},
+			{Type: "tool_use", ID: "toolu_1", Name: "Bash", Input: json.RawMessage(`{"command":"ls"}`)},
 		},
 		StopReason: "tool_use",
 	},

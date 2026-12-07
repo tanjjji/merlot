@@ -1,6 +1,3 @@
-// Package openaicompat adapts any OpenAI chat/completions-compatible
-// endpoint (Ollama, vLLM, LM Studio, ...) to the harness's provider.Provider
-// interface.
 package openaicompat
 
 import (
@@ -15,33 +12,11 @@ import (
 	"github.com/tanjjji/merlot/internal/provider"
 )
 
-// Adapter implements provider.Provider against an OpenAI-compatible
-// chat/completions endpoint.
 type Adapter struct {
-	BaseURL    string // e.g. "http://localhost:11434/v1" for Ollama
-	APIKey     string // optional; sent as a Bearer token when set
-	Model      string
-	HTTPClient *http.Client
+	BaseURL string
+	APIKey  string
+	Model   string
 }
-
-func New(baseURL, model string) *Adapter {
-	return &Adapter{BaseURL: baseURL, Model: model}
-}
-
-func (a *Adapter) Name() string { return "openaicompat:" + a.Model }
-
-func (a *Adapter) Capabilities() provider.Capabilities {
-	return provider.Capabilities{ContextWindowTokens: 32_000, SupportsParallelTools: false}
-}
-
-func (a *Adapter) httpClient() *http.Client {
-	if a.HTTPClient != nil {
-		return a.HTTPClient
-	}
-	return http.DefaultClient
-}
-
-// --- wire format ---
 
 type wireFunctionCall struct {
 	Name      string `json:"name"`
@@ -98,9 +73,6 @@ func toWireMessages(system string, msgs []message.Message) []wireMessage {
 		out = append(out, wireMessage{Role: "system", Content: system})
 	}
 	for _, m := range msgs {
-		// A canonical message is either a plain user/assistant turn (text
-		// and/or tool calls) or a bundle of tool results; it never mixes
-		// the two, matching how internal/agent constructs history.
 		var toolResults []message.ToolResultBlock
 		wm := wireMessage{Role: string(m.Role)}
 		for _, b := range m.Content {
@@ -191,7 +163,7 @@ func (a *Adapter) Complete(ctx context.Context, req provider.CompleteRequest) (p
 		httpReq.Header.Set("Authorization", "Bearer "+a.APIKey)
 	}
 
-	resp, err := a.httpClient().Do(httpReq)
+	resp, err := http.DefaultClient.Do(httpReq)
 	if err != nil {
 		return provider.CompleteResponse{}, fmt.Errorf("openaicompat: do request: %w", err)
 	}

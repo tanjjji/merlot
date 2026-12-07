@@ -1,5 +1,3 @@
-// Package anthropic adapts the Anthropic Messages API to the harness's
-// provider.Provider interface.
 package anthropic
 
 import (
@@ -14,51 +12,16 @@ import (
 	"github.com/tanjjji/merlot/internal/provider"
 )
 
-const defaultBaseURL = "https://api.anthropic.com"
-const apiVersion = "2023-06-01"
-const defaultMaxTokens = 4096
+const (
+	apiVersion = "2023-06-01"
+	maxTokens  = 4096
+)
 
-// Adapter implements provider.Provider against the Anthropic Messages API.
 type Adapter struct {
-	APIKey     string
-	Model      string
-	BaseURL    string // defaults to defaultBaseURL when empty
-	MaxTokens  int    // defaults to defaultMaxTokens when zero
-	HTTPClient *http.Client
+	BaseURL string
+	APIKey  string
+	Model   string
 }
-
-func New(apiKey, model string) *Adapter {
-	return &Adapter{APIKey: apiKey, Model: model}
-}
-
-func (a *Adapter) Name() string { return "anthropic:" + a.Model }
-
-func (a *Adapter) Capabilities() provider.Capabilities {
-	return provider.Capabilities{ContextWindowTokens: 200_000, SupportsParallelTools: true}
-}
-
-func (a *Adapter) baseURL() string {
-	if a.BaseURL != "" {
-		return a.BaseURL
-	}
-	return defaultBaseURL
-}
-
-func (a *Adapter) maxTokens() int {
-	if a.MaxTokens != 0 {
-		return a.MaxTokens
-	}
-	return defaultMaxTokens
-}
-
-func (a *Adapter) httpClient() *http.Client {
-	if a.HTTPClient != nil {
-		return a.HTTPClient
-	}
-	return http.DefaultClient
-}
-
-// --- wire format ---
 
 type wireContentBlock struct {
 	Type      string          `json:"type"`
@@ -151,7 +114,7 @@ func toStopReason(s string) provider.StopReason {
 func (a *Adapter) Complete(ctx context.Context, req provider.CompleteRequest) (provider.CompleteResponse, error) {
 	wreq := wireRequest{
 		Model:     a.Model,
-		MaxTokens: a.maxTokens(),
+		MaxTokens: maxTokens,
 		System:    req.System,
 		Messages:  toWireMessages(req.Messages),
 	}
@@ -164,15 +127,17 @@ func (a *Adapter) Complete(ctx context.Context, req provider.CompleteRequest) (p
 		return provider.CompleteResponse{}, fmt.Errorf("anthropic: marshal request: %w", err)
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, a.baseURL()+"/v1/messages", bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, a.BaseURL+"/v1/messages", bytes.NewReader(body))
 	if err != nil {
 		return provider.CompleteResponse{}, fmt.Errorf("anthropic: build request: %w", err)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("x-api-key", a.APIKey)
 	httpReq.Header.Set("anthropic-version", apiVersion)
+	if a.APIKey != "" {
+		httpReq.Header.Set("x-api-key", a.APIKey)
+	}
 
-	resp, err := a.httpClient().Do(httpReq)
+	resp, err := http.DefaultClient.Do(httpReq)
 	if err != nil {
 		return provider.CompleteResponse{}, fmt.Errorf("anthropic: do request: %w", err)
 	}

@@ -1,6 +1,3 @@
-// Package tui implements a minimal Bubble Tea interface for the agent: a
-// scrolling message/tool-call log, a text input, and an inline y/n prompt
-// for permission asks.
 package tui
 
 import (
@@ -15,7 +12,6 @@ import (
 	"github.com/tanjjji/merlot/internal/tool"
 )
 
-// entryKind distinguishes log lines for styling in View.
 type entryKind int
 
 const (
@@ -34,19 +30,15 @@ type logEntry struct {
 	text string
 }
 
-// pendingPermission holds an in-flight Ask decision the UI must resolve
-// before the agent loop can continue. respond is read exactly once by the
-// agent's PermissionAsker goroutine.
 type pendingPermission struct {
 	toolName    string
 	description string
 	respond     chan bool
 }
 
-// Model is the Bubble Tea model driving the whole TUI.
 type Model struct {
 	agent   *agent.Agent
-	program *tea.Program // set by the caller after tea.NewProgram, so background goroutines can Send
+	program *tea.Program
 
 	viewport  viewport.Model
 	textInput textinput.Model
@@ -54,14 +46,12 @@ type Model struct {
 
 	pendingAsk *pendingPermission
 	processing bool
-	ready      bool // viewport has received its first WindowSizeMsg
+	ready      bool
 
-	cancelTurn context.CancelFunc // cancels the in-flight RunTurn on Ctrl+C
+	cancelTurn context.CancelFunc
 
 	err error
 }
-
-// --- messages sent between the agent's background goroutine and Update ---
 
 type permissionRequestMsg struct {
 	toolName    string
@@ -100,9 +90,6 @@ func NewModel(a *agent.Agent) *Model {
 	return m
 }
 
-// SetProgram must be called with the *tea.Program returned by
-// tea.NewProgram(m) before p.Run(), so background goroutines spawned by
-// tool calls (permission asks) can deliver messages back into Update.
 func (m *Model) SetProgram(p *tea.Program) {
 	m.program = p
 }
