@@ -128,6 +128,9 @@ func TestRunTurn_DeniedBashIsReportedAndTurnContinues(t *testing.T) {
 	if !tr.IsError {
 		t.Error("expected denied tool result to be marked IsError")
 	}
+	if tr.Name != "Bash" {
+		t.Errorf("tool result name = %q, want %q", tr.Name, "Bash")
+	}
 }
 
 func TestRunTurn_HitsIterationCeiling(t *testing.T) {

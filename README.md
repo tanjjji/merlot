@@ -19,12 +19,12 @@ The model is configured through environment variables, or a `.env` file in the d
 
 | Variable | Required | Description |
 |---|---|---|
-| `MODEL_PROVIDER` | yes | API format: `anthropic` (Messages API) or `openai` (any OpenAI-compatible Chat Completions endpoint) |
+| `MODEL_PROVIDER` | yes | API format: `anthropic` (Messages API), `openai` (any OpenAI-compatible Chat Completions endpoint) or `google` (Gemini API `generateContent`) |
 | `MODEL_BASE_URL` | yes | Endpoint base URL |
 | `MODEL_NAME` | yes | Model ID sent to the endpoint |
-| `MODEL_API_KEY` | no | Sent as `x-api-key` (anthropic) or `Authorization: Bearer` (openai) when set |
+| `MODEL_API_KEY` | no | Sent as `x-api-key` (anthropic), `Authorization: Bearer` (openai) or `x-goog-api-key` (google) when set |
 
-The two formats expect the base URL differently:
+Each format expects the base URL differently:
 
 ```sh
 # anthropic: base URL without /v1; requests go to {base}/v1/messages
@@ -34,7 +34,13 @@ MODEL_BASE_URL=https://api.anthropic.com
 # openai: base URL including /v1; requests go to {base}/chat/completions
 MODEL_PROVIDER=openai
 MODEL_BASE_URL=http://localhost:11434/v1
+
+# google: base URL including the API version; requests go to {base}/models/{MODEL_NAME}:generateContent
+MODEL_PROVIDER=google
+MODEL_BASE_URL=https://generativelanguage.googleapis.com/v1beta
 ```
+
+With `google`, the adapter sends each thought signature back on the part it came with, which Gemini 3 and later require during function calling.
 
 ### Controls
 
@@ -60,6 +66,7 @@ internal/message/            provider-agnostic conversation types
 internal/provider/           Provider interface
   anthropic/                 Messages API adapter
   openaicompat/              Chat Completions adapter
+  google/                    Gemini generateContent adapter
   providertest/              shared contract scenarios for adapters
 internal/tool/               Tool interface, registry and Bash
 internal/tui/                Bubble Tea interface

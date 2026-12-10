@@ -16,18 +16,25 @@ type ContentBlock interface {
 	isContentBlock()
 }
 
+// Signature is an opaque token some providers attach to a block (Gemini's
+// thought signatures) and require back, unchanged, on the same block in
+// later requests. Providers that don't use it ignore it.
+
 type TextBlock struct {
-	Text string
+	Text      string
+	Signature string
 }
 
 type ToolCallBlock struct {
-	ID    string
-	Name  string
-	Input json.RawMessage
+	ID        string
+	Name      string
+	Input     json.RawMessage
+	Signature string
 }
 
 type ToolResultBlock struct {
 	ToolCallID string
+	Name       string
 	Content    string
 	IsError    bool
 }

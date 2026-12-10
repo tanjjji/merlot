@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/tanjjji/merlot/internal/provider/anthropic"
+	"github.com/tanjjji/merlot/internal/provider/google"
 	"github.com/tanjjji/merlot/internal/provider/openaicompat"
 )
 
@@ -35,6 +36,17 @@ func TestBuildProvider(t *testing.T) {
 		}
 		if _, ok := p.(*openaicompat.Adapter); !ok {
 			t.Errorf("got %T, want *openaicompat.Adapter", p)
+		}
+	})
+
+	t.Run("google", func(t *testing.T) {
+		setConfig(t, "google", "http://example/v1beta", "some-model")
+		p, err := buildProvider()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := p.(*google.Adapter); !ok {
+			t.Errorf("got %T, want *google.Adapter", p)
 		}
 	})
 

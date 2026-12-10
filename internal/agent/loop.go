@@ -92,7 +92,7 @@ func (a *Agent) executeToolCall(ctx context.Context, call message.ToolCallBlock,
 		if a.OnToolResult != nil {
 			a.OnToolResult(call.Name, result)
 		}
-		return message.ToolResultBlock{ToolCallID: call.ID, Content: result.Content, IsError: result.IsError}
+		return message.ToolResultBlock{ToolCallID: call.ID, Name: call.Name, Content: result.Content, IsError: result.IsError}
 	}
 
 	t, ok := a.Tools.Get(call.Name)

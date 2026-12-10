@@ -11,6 +11,7 @@ import (
 	"github.com/tanjjji/merlot/internal/agent"
 	"github.com/tanjjji/merlot/internal/provider"
 	"github.com/tanjjji/merlot/internal/provider/anthropic"
+	"github.com/tanjjji/merlot/internal/provider/google"
 	"github.com/tanjjji/merlot/internal/provider/openaicompat"
 	"github.com/tanjjji/merlot/internal/tool"
 	"github.com/tanjjji/merlot/internal/tui"
@@ -34,8 +35,10 @@ func buildProvider() (provider.Provider, error) {
 		return &anthropic.Adapter{BaseURL: baseURL, APIKey: apiKey, Model: model}, nil
 	case "openai":
 		return &openaicompat.Adapter{BaseURL: baseURL, APIKey: apiKey, Model: model}, nil
+	case "google":
+		return &google.Adapter{BaseURL: baseURL, APIKey: apiKey, Model: model}, nil
 	default:
-		return nil, fmt.Errorf("MODEL_PROVIDER must be \"anthropic\" or \"openai\", got %q", kind)
+		return nil, fmt.Errorf("MODEL_PROVIDER must be \"anthropic\", \"openai\" or \"google\", got %q", kind)
 	}
 }
 
