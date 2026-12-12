@@ -34,6 +34,10 @@ func New(p provider.Provider, tools *tool.Registry) *Agent {
 	return &Agent{Provider: p, Tools: tools}
 }
 
+func (a *Agent) Reset() {
+	a.History = nil
+}
+
 func (a *Agent) maxIterations() int {
 	if a.MaxIterations > 0 {
 		return a.MaxIterations

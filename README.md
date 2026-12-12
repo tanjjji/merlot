@@ -15,29 +15,59 @@ go build -o merlot ./cmd/merlot
 
 ### Model configuration
 
-The model is configured through environment variables, or a `.env` file in the directory you run `merlot` from (see `.env.example`). Real environment variables take precedence over `.env`. Nothing has a default value.
+Models are listed in `~/.config/merlot/models.json` (`$XDG_CONFIG_HOME/merlot/models.json` when set), grouped by provider. A provider is one connection: the API format, the base URL and the name of the environment variable holding its key. Keys are never stored in the file.
 
-| Variable | Required | Description |
+```json
+{
+  "providers": {
+    "anthropic": {
+      "api": "anthropic",
+      "baseUrl": "https://api.anthropic.com",
+      "apiKey": "ANTHROPIC_API_KEY",
+      "models": [{ "id": "claude-opus-5-5" }, { "id": "claude-sonnet-5-5" }]
+    },
+    "ollama": {
+      "api": "openai",
+      "baseUrl": "http://localhost:11434/v1",
+      "models": [{ "id": "qwen3-coder" }]
+    }
+  }
+}
+```
+
+| Field | Required | Description |
 |---|---|---|
-| `MODEL_PROVIDER` | yes | API format: `anthropic` (Messages API), `openai` (any OpenAI-compatible Chat Completions endpoint) or `google` (Gemini API `generateContent`) |
-| `MODEL_BASE_URL` | yes | Endpoint base URL |
-| `MODEL_NAME` | yes | Model ID sent to the endpoint |
-| `MODEL_API_KEY` | no | Sent as `x-api-key` (anthropic), `Authorization: Bearer` (openai) or `x-goog-api-key` (google) when set |
+| `api` | yes | API format: `anthropic` (Messages API), `openai` (any OpenAI-compatible Chat Completions endpoint) or `google` (Gemini API `generateContent`) |
+| `baseUrl` | yes | Endpoint base URL |
+| `apiKey` | no | Name of the environment variable holding the key. It is sent as `x-api-key` (anthropic), `Authorization: Bearer` (openai) or `x-goog-api-key` (google) |
+| `models[].id` | yes | Model ID sent to the endpoint |
+
+Provider names must not contain `/` or spaces, and `env` is reserved. Key variables can also come from a `.env` file in the directory you run `merlot` from; real environment variables take precedence over it.
+
+`/model` opens a picker with every `model — provider` pair; `/model provider/model` switches directly. The choice is saved to `state.json` next to `models.json` and restored on the next start. Switching between providers with the same `api` keeps the conversation; switching to a different `api` starts a new one. Entries whose key variable is unset are marked and can't be selected until it is set.
+
+At startup the model is picked in this order: the `MODEL_*` variables below, then the saved choice, then the first model in `models.json`.
+
+| Variable | Description |
+|---|---|
+| `MODEL_PROVIDER` | API format, as `api` above |
+| `MODEL_BASE_URL` | Endpoint base URL |
+| `MODEL_NAME` | Model ID |
+| `MODEL_API_KEY` | The key itself |
+
+When set, they appear in `/model` as provider `env` and are never saved.
 
 Each format expects the base URL differently:
 
 ```sh
 # anthropic: base URL without /v1; requests go to {base}/v1/messages
-MODEL_PROVIDER=anthropic
-MODEL_BASE_URL=https://api.anthropic.com
+api=anthropic  baseUrl=https://api.anthropic.com
 
 # openai: base URL including /v1; requests go to {base}/chat/completions
-MODEL_PROVIDER=openai
-MODEL_BASE_URL=http://localhost:11434/v1
+api=openai     baseUrl=http://localhost:11434/v1
 
-# google: base URL including the API version; requests go to {base}/models/{MODEL_NAME}:generateContent
-MODEL_PROVIDER=google
-MODEL_BASE_URL=https://generativelanguage.googleapis.com/v1beta
+# google: base URL including the API version; requests go to {base}/models/{model}:generateContent
+api=google     baseUrl=https://generativelanguage.googleapis.com/v1beta
 ```
 
 With `google`, the adapter sends each thought signature back on the part it came with, which Gemini 3 and later require during function calling.
@@ -45,12 +75,13 @@ With `google`, the adapter sends each thought signature back on the part it came
 ### Controls
 
 - `Enter` sends a message.
+- `/model` switches the model (`↑`/`↓`, `Enter`, `Esc` in the picker).
 - `y` / `n` approves or denies a pending tool call.
 - `Ctrl+C` cancels the current turn; press it again when idle to quit.
 
 ## Flow
 
-1. **Startup** (`cmd/merlot`): load `.env`, build the provider from the `MODEL_*` variables, resolve the working directory, register the `Bash` tool and start the TUI.
+1. **Startup** (`cmd/merlot`): load `.env`, read `models.json` and `state.json`, build the provider for the chosen model, resolve the working directory, register the `Bash` tool and start the TUI.
 2. **Turn** (`internal/agent`): your message is appended to the history and sent to the model together with the system prompt and the tool definitions.
 3. **Tool calls**: if the model asks for tools, each call is shown in the TUI and waits for your approval. An approved call runs via `sh -c` in the working directory, with a 2-minute default timeout and output capped at 30 KB. A denied or failed call goes back to the model as an error result.
 4. **Loop**: the tool results are appended to the history and the model is called again. The turn ends when the model replies without tool calls, or after 30 model round-trips.
@@ -60,8 +91,9 @@ Providers (`internal/provider`) translate between the harness's provider-agnosti
 ## Layout
 
 ```
-cmd/merlot/                  entrypoint and configuration
+cmd/merlot/                  entrypoint, provider construction and model switching
 internal/agent/              agent loop
+internal/config/             models.json catalog and saved state
 internal/message/            provider-agnostic conversation types
 internal/provider/           Provider interface
   anthropic/                 Messages API adapter

@@ -9,38 +9,10 @@ import (
 	"github.com/joho/godotenv"
 
 	"github.com/tanjjji/merlot/internal/agent"
-	"github.com/tanjjji/merlot/internal/provider"
-	"github.com/tanjjji/merlot/internal/provider/anthropic"
-	"github.com/tanjjji/merlot/internal/provider/google"
-	"github.com/tanjjji/merlot/internal/provider/openaicompat"
+	"github.com/tanjjji/merlot/internal/config"
 	"github.com/tanjjji/merlot/internal/tool"
 	"github.com/tanjjji/merlot/internal/tui"
 )
-
-func buildProvider() (provider.Provider, error) {
-	kind := os.Getenv("MODEL_PROVIDER")
-	baseURL := os.Getenv("MODEL_BASE_URL")
-	apiKey := os.Getenv("MODEL_API_KEY")
-	model := os.Getenv("MODEL_NAME")
-
-	if baseURL == "" {
-		return nil, fmt.Errorf("MODEL_BASE_URL is not set")
-	}
-	if model == "" {
-		return nil, fmt.Errorf("MODEL_NAME is not set")
-	}
-
-	switch kind {
-	case "anthropic":
-		return &anthropic.Adapter{BaseURL: baseURL, APIKey: apiKey, Model: model}, nil
-	case "openai":
-		return &openaicompat.Adapter{BaseURL: baseURL, APIKey: apiKey, Model: model}, nil
-	case "google":
-		return &google.Adapter{BaseURL: baseURL, APIKey: apiKey, Model: model}, nil
-	default:
-		return nil, fmt.Errorf("MODEL_PROVIDER must be \"anthropic\", \"openai\" or \"google\", got %q", kind)
-	}
-}
 
 func targetDir() (string, error) {
 	if len(os.Args) < 2 {
@@ -65,20 +37,44 @@ func run() error {
 		return fmt.Errorf("loading .env: %w", err)
 	}
 
-	p, err := buildProvider()
+	workDir, err := targetDir()
 	if err != nil {
 		return err
 	}
 
-	workDir, err := targetDir()
+	dir, err := config.Dir()
+	if err != nil {
+		return err
+	}
+	catalogPath := config.CatalogPath(dir)
+	catalog, err := config.LoadCatalog(catalogPath)
+	if err != nil {
+		return err
+	}
+	statePath := config.StatePath(dir)
+	state, hasState, err := config.LoadState(statePath)
+	if err != nil {
+		return err
+	}
+	env, err := envTarget()
 	if err != nil {
 		return err
 	}
 
 	tools := tool.NewRegistry()
 	tools.Register(&tool.BashTool{WorkDir: workDir})
+	a := agent.New(nil, tools)
 
-	model := tui.NewModel(agent.New(p, tools))
+	sw := &switcher{agent: a, catalog: catalog, env: env, catalogPath: catalogPath, statePath: statePath}
+	notice, err := sw.start(state, hasState)
+	if err != nil {
+		return err
+	}
+
+	model := tui.NewModel(a, sw)
+	if notice != "" {
+		model.Notify(notice)
+	}
 	prog := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion())
 	model.SetProgram(prog)
 

@@ -20,12 +20,17 @@ func (m *Model) View() string {
 
 	var status string
 	switch {
+	case m.picker != nil:
+		status = processingStyle.Render("● choose a model")
 	case m.pendingAsk != nil:
 		status = permissionStyle.Render(fmt.Sprintf("● allow %s? y / n", m.pendingAsk.toolName))
 	case m.processing:
 		status = processingStyle.Render("● working…") + statusBarStyle.Render("  Ctrl+C to cancel")
 	default:
 		status = statusBarStyle.Render("ready")
+		if m.activeModel != "" {
+			status += statusBarStyle.Render("  ·  " + m.activeModel)
+		}
 	}
 	if !m.viewport.AtBottom() {
 		pct := int(m.viewport.ScrollPercent() * 100)
@@ -37,15 +42,23 @@ func (m *Model) View() string {
 
 	width := m.viewport.Width
 	help := pickFit(width,
-		"↑/↓ PgUp/PgDn wheel: scroll  ·  Ctrl+C: cancel/quit",
-		"↑/↓ PgUp/PgDn: scroll · ^C: quit",
+		"↑/↓ PgUp/PgDn wheel: scroll  ·  /model: switch model  ·  Ctrl+C: cancel/quit",
+		"↑/↓ PgUp/PgDn: scroll · /model · ^C: quit",
 		"^C: quit",
 	)
+	body := m.viewport.View()
+	if m.picker != nil {
+		help = pickFit(width,
+			"↑/↓: move  ·  Enter: select  ·  Esc: cancel",
+			"↑/↓ · Enter · Esc",
+		)
+		body = m.renderPicker(width, m.viewport.Height)
+	}
 
 	// Each of these must stay on one line, or the layout below the viewport
 	// grows and pushes the top of the screen out of view.
 	return fmt.Sprintf("%s\n%s\n%s\n%s",
-		m.viewport.View(),
+		body,
 		ansi.Truncate(status, width, "…"),
 		ansi.Truncate(m.textInput.View(), width, ""),
 		statusBarStyle.Render(ansi.Truncate(help, width, "…")),

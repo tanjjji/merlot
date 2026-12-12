@@ -68,6 +68,10 @@ type Model struct {
 	log       []*logEntry
 	markdown  markdownRenderer
 
+	switcher    ModelSwitcher
+	picker      *modelPicker
+	activeModel string
+
 	pendingAsk *pendingPermission
 	processing bool
 	ready      bool
@@ -97,7 +101,7 @@ type turnDoneMsg struct {
 	err error
 }
 
-func NewModel(a *agent.Agent) *Model {
+func NewModel(a *agent.Agent, switcher ModelSwitcher) *Model {
 	ti := textinput.New()
 	ti.Placeholder = "Ask the agent to do something..."
 	ti.Focus()
@@ -107,11 +111,17 @@ func NewModel(a *agent.Agent) *Model {
 
 	m := &Model{
 		agent:     a,
+		switcher:  switcher,
 		textInput: ti,
 		viewport:  vp,
 	}
-	m.addEntry(&logEntry{kind: entrySystem, text: "Type a message and press Enter. Ctrl+C cancels the current turn; press again to quit."})
+	m.refreshActiveModel()
+	m.addEntry(&logEntry{kind: entrySystem, text: "Type a message and press Enter. /model switches the model. Ctrl+C cancels the current turn; press again to quit."})
 	return m
+}
+
+func (m *Model) Notify(text string) {
+	m.addEntry(&logEntry{kind: entrySystem, text: text})
 }
 
 func (m *Model) SetProgram(p *tea.Program) {
@@ -123,5 +133,5 @@ func (m *Model) Init() tea.Cmd {
 }
 
 func (m *Model) acceptingInput() bool {
-	return !m.processing && m.pendingAsk == nil
+	return !m.processing && m.pendingAsk == nil && m.picker == nil
 }

@@ -8,7 +8,33 @@ import (
 	"github.com/tanjjji/merlot/internal/provider/openaicompat"
 )
 
-func setConfig(t *testing.T, kind, baseURL, model string) {
+func TestBuild(t *testing.T) {
+	cases := []struct {
+		api   string
+		check func(any) bool
+	}{
+		{"anthropic", func(p any) bool { _, ok := p.(*anthropic.Adapter); return ok }},
+		{"openai", func(p any) bool { _, ok := p.(*openaicompat.Adapter); return ok }},
+		{"google", func(p any) bool { _, ok := p.(*google.Adapter); return ok }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.api, func(t *testing.T) {
+			p, err := build(target{api: tc.api, baseURL: "http://example", model: "m"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !tc.check(p) {
+				t.Errorf("unexpected adapter %T", p)
+			}
+		})
+	}
+
+	if _, err := build(target{api: "other", baseURL: "http://example", model: "m"}); err == nil {
+		t.Error("expected an error for an unknown api")
+	}
+}
+
+func setEnv(t *testing.T, kind, baseURL, model string) {
 	t.Helper()
 	t.Setenv("MODEL_PROVIDER", kind)
 	t.Setenv("MODEL_BASE_URL", baseURL)
@@ -16,37 +42,23 @@ func setConfig(t *testing.T, kind, baseURL, model string) {
 	t.Setenv("MODEL_NAME", model)
 }
 
-func TestBuildProvider(t *testing.T) {
-	t.Run("anthropic", func(t *testing.T) {
-		setConfig(t, "anthropic", "http://example", "some-model")
-		p, err := buildProvider()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := p.(*anthropic.Adapter); !ok {
-			t.Errorf("got %T, want *anthropic.Adapter", p)
+func TestEnvTarget(t *testing.T) {
+	t.Run("unset", func(t *testing.T) {
+		setEnv(t, "", "", "")
+		got, err := envTarget()
+		if err != nil || got != nil {
+			t.Errorf("got %+v, %v; want nil, nil", got, err)
 		}
 	})
 
-	t.Run("openai", func(t *testing.T) {
-		setConfig(t, "openai", "http://example/v1", "some-model")
-		p, err := buildProvider()
+	t.Run("set", func(t *testing.T) {
+		setEnv(t, "openai", "http://example/v1", "some-model")
+		got, err := envTarget()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, ok := p.(*openaicompat.Adapter); !ok {
-			t.Errorf("got %T, want *openaicompat.Adapter", p)
-		}
-	})
-
-	t.Run("google", func(t *testing.T) {
-		setConfig(t, "google", "http://example/v1beta", "some-model")
-		p, err := buildProvider()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := p.(*google.Adapter); !ok {
-			t.Errorf("got %T, want *google.Adapter", p)
+		if got.provider != "env" || got.api != "openai" || got.model != "some-model" {
+			t.Errorf("unexpected target %+v", got)
 		}
 	})
 
@@ -60,8 +72,8 @@ func TestBuildProvider(t *testing.T) {
 	}
 	for _, tc := range failures {
 		t.Run(tc.name, func(t *testing.T) {
-			setConfig(t, tc.kind, tc.baseURL, tc.model)
-			if _, err := buildProvider(); err == nil {
+			setEnv(t, tc.kind, tc.baseURL, tc.model)
+			if _, err := envTarget(); err == nil {
 				t.Error("expected an error")
 			}
 		})

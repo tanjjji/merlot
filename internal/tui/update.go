@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
@@ -152,6 +153,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.picker != nil {
+		return m.handlePickerKey(msg)
+	}
+
 	if m.handleScrollKey(msg) {
 		return m, nil
 	}
@@ -187,6 +192,10 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.textInput.Reset()
 		// Sending a message always jumps back to the latest output.
 		m.viewport.GotoBottom()
+		if strings.HasPrefix(input, "/") {
+			m.runCommand(input)
+			return m, nil
+		}
 		m.addEntry(&logEntry{kind: entryUser, text: input})
 		m.processing = true
 

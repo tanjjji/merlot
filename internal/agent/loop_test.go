@@ -195,3 +195,12 @@ func TestRunTurn_ReportsAssistantTextAlongsideToolCalls(t *testing.T) {
 		t.Errorf("expected both assistant texts in order, got %q", got)
 	}
 }
+
+func TestReset_ClearsHistory(t *testing.T) {
+	a := New(&fakeProvider{}, tool.NewRegistry())
+	a.History = []message.Message{{Role: message.RoleUser, Content: []message.ContentBlock{message.TextBlock{Text: "hi"}}}}
+	a.Reset()
+	if len(a.History) != 0 {
+		t.Errorf("expected empty history, got %d messages", len(a.History))
+	}
+}

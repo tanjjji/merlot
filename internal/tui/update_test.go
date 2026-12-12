@@ -16,7 +16,7 @@ import (
 func newTestModel(t *testing.T) *Model {
 	t.Helper()
 	a := agent.New(nil, tool.NewRegistry())
-	m := NewModel(a)
+	m := NewModel(a, nil)
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	return updated.(*Model)
 }
