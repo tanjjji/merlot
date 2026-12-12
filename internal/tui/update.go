@@ -13,12 +13,44 @@ import (
 
 const viewportHeaderFooterLines = 3
 
+// appendLog adds an entry and keeps following the conversation only if the
+// view was already at the bottom, so new output doesn't yank the user back
+// down while they are reading earlier messages.
 func (m *Model) appendLog(kind entryKind, text string) {
 	m.log = append(m.log, logEntry{kind: kind, text: text})
 	if m.ready {
+		follow := m.viewport.AtBottom()
 		m.viewport.SetContent(m.renderLog())
-		m.viewport.GotoBottom()
+		if follow {
+			m.viewport.GotoBottom()
+		}
 	}
+}
+
+// handleScrollKey scrolls the conversation for keys the single-line input
+// has no use for. It reports whether the key was consumed.
+func (m *Model) handleScrollKey(msg tea.KeyMsg) bool {
+	switch msg.String() {
+	case "up":
+		m.viewport.ScrollUp(1)
+	case "down":
+		m.viewport.ScrollDown(1)
+	case "pgup":
+		m.viewport.PageUp()
+	case "pgdown":
+		m.viewport.PageDown()
+	case "ctrl+u":
+		m.viewport.HalfPageUp()
+	case "ctrl+d":
+		m.viewport.HalfPageDown()
+	case "ctrl+home":
+		m.viewport.GotoTop()
+	case "ctrl+end":
+		m.viewport.GotoBottom()
+	default:
+		return false
+	}
+	return true
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -29,14 +61,26 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.viewport.SetContent(m.renderLog())
 			m.ready = true
 		} else {
+			follow := m.viewport.AtBottom()
 			m.viewport.Width = msg.Width
 			m.viewport.Height = msg.Height - viewportHeaderFooterLines
+			if follow {
+				m.viewport.GotoBottom()
+			} else {
+				// Re-clamp the offset to the new height.
+				m.viewport.SetYOffset(m.viewport.YOffset)
+			}
 		}
 		m.textInput.Width = msg.Width
 		return m, nil
 
 	case tea.KeyMsg:
 		return m.handleKey(msg)
+
+	case tea.MouseMsg:
+		var cmd tea.Cmd
+		m.viewport, cmd = m.viewport.Update(msg)
+		return m, cmd
 
 	case permissionRequestMsg:
 		m.pendingAsk = &pendingPermission{toolName: msg.toolName, description: msg.description, respond: msg.respond}
@@ -76,6 +120,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.handleScrollKey(msg) {
+		return m, nil
+	}
+
 	if m.pendingAsk != nil {
 		switch msg.String() {
 		case "y", "Y":
@@ -105,6 +153,8 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.textInput.Reset()
+		// Sending a message always jumps back to the latest output.
+		m.viewport.GotoBottom()
 		m.appendLog(entryUser, input)
 		m.processing = true
 

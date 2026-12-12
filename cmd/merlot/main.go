@@ -79,7 +79,7 @@ func run() error {
 	tools.Register(&tool.BashTool{WorkDir: workDir})
 
 	model := tui.NewModel(agent.New(p, tools))
-	prog := tea.NewProgram(model, tea.WithAltScreen())
+	prog := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion())
 	model.SetProgram(prog)
 
 	_, err = prog.Run()

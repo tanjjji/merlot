@@ -77,11 +77,14 @@ func (m *Model) View() string {
 	default:
 		status = statusBarStyle.Render("ready")
 	}
+	if !m.viewport.AtBottom() {
+		status += statusBarStyle.Render(fmt.Sprintf("  ·  scrolled %d%% (Ctrl+End: latest)", int(m.viewport.ScrollPercent()*100)))
+	}
 
 	return fmt.Sprintf("%s\n%s\n%s\n%s",
 		m.viewport.View(),
 		status,
 		m.textInput.View(),
-		statusBarStyle.Render("Ctrl+C: cancel/quit"),
+		statusBarStyle.Render("↑/↓ PgUp/PgDn wheel: scroll  ·  Ctrl+C: cancel/quit"),
 	)
 }

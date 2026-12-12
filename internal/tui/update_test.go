@@ -108,3 +108,89 @@ func TestUpdate_ToolCallAndResultAppendLogEntries(t *testing.T) {
 		t.Errorf("expected last entry to be a tool result, got kind %v", last.kind)
 	}
 }
+
+func fillLog(m *Model, n int) {
+	for i := 0; i < n; i++ {
+		m.appendLog(entryAssistant, "line")
+	}
+}
+
+func TestUpdate_ScrollKeysMoveViewport(t *testing.T) {
+	m := newTestModel(t)
+	fillLog(m, 100)
+	if !m.viewport.AtBottom() {
+		t.Fatal("expected to start at the bottom")
+	}
+
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyPgUp})
+	m = updated.(*Model)
+	if m.viewport.AtBottom() {
+		t.Error("expected PgUp to scroll away from the bottom")
+	}
+
+	offset := m.viewport.YOffset
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	m = updated.(*Model)
+	if m.viewport.YOffset != offset-1 {
+		t.Errorf("expected Up to scroll one line, offset %d -> %d", offset, m.viewport.YOffset)
+	}
+
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlEnd})
+	m = updated.(*Model)
+	if !m.viewport.AtBottom() {
+		t.Error("expected Ctrl+End to jump to the bottom")
+	}
+}
+
+func TestUpdate_ScrollKeysWorkWhilePermissionPending(t *testing.T) {
+	m := newTestModel(t)
+	fillLog(m, 100)
+	respond := make(chan bool, 1)
+	updated, _ := m.Update(permissionRequestMsg{toolName: "Bash", description: `{"command":"ls"}`, respond: respond})
+	m = updated.(*Model)
+
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyPgUp})
+	m = updated.(*Model)
+	if m.viewport.AtBottom() {
+		t.Error("expected PgUp to scroll while a permission prompt is pending")
+	}
+	if m.pendingAsk == nil {
+		t.Error("expected scrolling to leave the permission prompt pending")
+	}
+}
+
+func TestUpdate_NewOutputDoesNotYankScrolledView(t *testing.T) {
+	m := newTestModel(t)
+	fillLog(m, 100)
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyPgUp})
+	m = updated.(*Model)
+	offset := m.viewport.YOffset
+
+	updated, _ = m.Update(toolCallStartedMsg{name: "Bash", input: []byte(`{"command":"ls"}`)})
+	m = updated.(*Model)
+	if m.viewport.YOffset != offset {
+		t.Errorf("expected offset to stay at %d while scrolled up, got %d", offset, m.viewport.YOffset)
+	}
+}
+
+func TestUpdate_NewOutputFollowsWhenAtBottom(t *testing.T) {
+	m := newTestModel(t)
+	fillLog(m, 100)
+
+	updated, _ := m.Update(toolCallStartedMsg{name: "Bash", input: []byte(`{"command":"ls"}`)})
+	m = updated.(*Model)
+	if !m.viewport.AtBottom() {
+		t.Error("expected the view to keep following new output when at the bottom")
+	}
+}
+
+func TestUpdate_MouseWheelScrolls(t *testing.T) {
+	m := newTestModel(t)
+	fillLog(m, 100)
+
+	updated, _ := m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress})
+	m = updated.(*Model)
+	if m.viewport.AtBottom() {
+		t.Error("expected wheel up to scroll away from the bottom")
+	}
+}
