@@ -6,6 +6,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/tanjjji/merlot/internal/tool"
 )
@@ -88,7 +89,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.viewport.SetYOffset(m.viewport.YOffset)
 			}
 		}
-		m.textInput.Width = msg.Width
+		// The input draws its prompt and a trailing cursor cell beside the text.
+		m.textInput.Width = max(msg.Width-ansi.StringWidth(m.textInput.Prompt)-1, 1)
 		return m, nil
 
 	case tea.KeyMsg:

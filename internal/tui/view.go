@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 var (
@@ -27,13 +28,36 @@ func (m *Model) View() string {
 		status = statusBarStyle.Render("ready")
 	}
 	if !m.viewport.AtBottom() {
-		status += statusBarStyle.Render(fmt.Sprintf("  ·  scrolled %d%% (Ctrl+End: latest)", int(m.viewport.ScrollPercent()*100)))
+		pct := int(m.viewport.ScrollPercent() * 100)
+		status += statusBarStyle.Render(pickFit(m.viewport.Width-ansi.StringWidth(status),
+			fmt.Sprintf("  ·  scrolled %d%% (Ctrl+End: latest)", pct),
+			fmt.Sprintf("  ·  %d%%", pct),
+		))
 	}
 
+	width := m.viewport.Width
+	help := pickFit(width,
+		"↑/↓ PgUp/PgDn wheel: scroll  ·  Ctrl+C: cancel/quit",
+		"↑/↓ PgUp/PgDn: scroll · ^C: quit",
+		"^C: quit",
+	)
+
+	// Each of these must stay on one line, or the layout below the viewport
+	// grows and pushes the top of the screen out of view.
 	return fmt.Sprintf("%s\n%s\n%s\n%s",
 		m.viewport.View(),
-		status,
-		m.textInput.View(),
-		statusBarStyle.Render("↑/↓ PgUp/PgDn wheel: scroll  ·  Ctrl+C: cancel/quit"),
+		ansi.Truncate(status, width, "…"),
+		ansi.Truncate(m.textInput.View(), width, ""),
+		statusBarStyle.Render(ansi.Truncate(help, width, "…")),
 	)
+}
+
+// pickFit returns the first option that fits in width, else the last one.
+func pickFit(width int, options ...string) string {
+	for _, o := range options {
+		if ansi.StringWidth(o) <= width {
+			return o
+		}
+	}
+	return options[len(options)-1]
 }

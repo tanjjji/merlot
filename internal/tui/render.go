@@ -42,11 +42,21 @@ var (
 	ruleStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("237"))
 )
 
-func (m *Model) renderLog() string {
-	width := m.viewport.Width
-	if width <= 0 {
-		width = 80
+// minContentWidth keeps layouts sane in absurdly narrow terminals; below it
+// the final hard wrap still keeps every line inside the screen.
+const minContentWidth = 20
+
+func (m *Model) contentWidth() int {
+	w := m.viewport.Width
+	if w <= 0 {
+		return 80
 	}
+	return w
+}
+
+func (m *Model) renderLog() string {
+	screen := m.contentWidth()
+	width := max(screen, minContentWidth)
 	blocks := make([]string, 0, len(m.log)*2)
 	for i, e := range m.log {
 		// A rule before each user message splits the log into turns.
@@ -55,7 +65,9 @@ func (m *Model) renderLog() string {
 		}
 		blocks = append(blocks, m.renderEntry(e, width))
 	}
-	return strings.Join(blocks, "\n\n")
+	// Safety net: nothing may run past the right edge of the terminal, so
+	// whatever a renderer left too long is broken at the screen width.
+	return ansi.Hardwrap(strings.Join(blocks, "\n\n"), screen, true)
 }
 
 func (m *Model) renderEntry(e *logEntry, width int) string {
@@ -84,7 +96,12 @@ func renderTool(e *logEntry, width int) string {
 	dot, label := toolBadge(e.status)
 	header := dot + " " + toolNameStyle.Render(e.toolName)
 	if label != "" {
-		header += "  " + label
+		// Put the status on its own line when it doesn't fit beside the name.
+		if ansi.StringWidth(header)+2+ansi.StringWidth(label) <= width {
+			header += "  " + label
+		} else {
+			header += "\n  " + label
+		}
 	}
 	lines := []string{header}
 
@@ -227,7 +244,9 @@ func (m *Model) renderMarkdown(e *logEntry, width int) string {
 	out := e.text
 	if r := m.markdown.get(width); r != nil {
 		if rendered, err := r.Render(e.text); err == nil {
-			out = strings.Trim(rendered, "\n")
+			// glamour wraps on spaces only; long words, URLs and code
+			// lines still need breaking at the width.
+			out = ansi.Hardwrap(strings.Trim(rendered, "\n"), width, true)
 		}
 	}
 	e.mdOut, e.mdWidth = out, width
