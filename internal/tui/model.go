@@ -17,16 +17,39 @@ type entryKind int
 const (
 	entryUser entryKind = iota
 	entryAssistant
-	entryToolCall
-	entryToolResult
-	entryToolError
-	entryPermission
+	entryTool
 	entrySystem
 	entryError
 )
 
+type toolStatus int
+
+const (
+	toolRunning toolStatus = iota
+	toolAwaiting
+	toolDone
+	toolFailed
+	toolDenied
+)
+
+// logEntry is one block of the conversation. A tool entry holds the call and,
+// once it arrives, its result, so both render together.
 type logEntry struct {
 	kind entryKind
+	text string
+
+	toolName  string
+	toolInput json.RawMessage
+	status    toolStatus
+	finished  bool
+	result    string
+
+	// Rendered markdown for assistant entries, cached per width.
+	mdWidth int
+	mdOut   string
+}
+
+type assistantTextMsg struct {
 	text string
 }
 
@@ -42,7 +65,8 @@ type Model struct {
 
 	viewport  viewport.Model
 	textInput textinput.Model
-	log       []logEntry
+	log       []*logEntry
+	markdown  markdownRenderer
 
 	pendingAsk *pendingPermission
 	processing bool
@@ -86,7 +110,7 @@ func NewModel(a *agent.Agent) *Model {
 		textInput: ti,
 		viewport:  vp,
 	}
-	m.appendLog(entrySystem, "Type a message and press Enter. Ctrl+C cancels the current turn; press again to quit.")
+	m.addEntry(&logEntry{kind: entrySystem, text: "Type a message and press Enter. Ctrl+C cancels the current turn; press again to quit."})
 	return m
 }
 

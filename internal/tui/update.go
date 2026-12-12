@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
@@ -13,18 +12,35 @@ import (
 
 const viewportHeaderFooterLines = 3
 
-// appendLog adds an entry and keeps following the conversation only if the
-// view was already at the bottom, so new output doesn't yank the user back
-// down while they are reading earlier messages.
-func (m *Model) appendLog(kind entryKind, text string) {
-	m.log = append(m.log, logEntry{kind: kind, text: text})
-	if m.ready {
-		follow := m.viewport.AtBottom()
-		m.viewport.SetContent(m.renderLog())
-		if follow {
-			m.viewport.GotoBottom()
+func (m *Model) addEntry(e *logEntry) {
+	m.log = append(m.log, e)
+	m.refresh()
+}
+
+// refresh re-renders the log and keeps following the conversation only if
+// the view was already at the bottom, so new output doesn't yank the user
+// back down while they are reading earlier messages.
+func (m *Model) refresh() {
+	if !m.ready {
+		return
+	}
+	follow := m.viewport.AtBottom()
+	m.viewport.SetContent(m.renderLog())
+	if follow {
+		m.viewport.GotoBottom()
+	}
+}
+
+// openToolEntry returns the most recent tool entry for name still waiting
+// for its result, or nil.
+func (m *Model) openToolEntry(name string) *logEntry {
+	for i := len(m.log) - 1; i >= 0; i-- {
+		e := m.log[i]
+		if e.kind == entryTool && !e.finished && e.toolName == name {
+			return e
 		}
 	}
+	return nil
 }
 
 // handleScrollKey scrolls the conversation for keys the single-line input
@@ -64,6 +80,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			follow := m.viewport.AtBottom()
 			m.viewport.Width = msg.Width
 			m.viewport.Height = msg.Height - viewportHeaderFooterLines
+			m.viewport.SetContent(m.renderLog())
 			if follow {
 				m.viewport.GotoBottom()
 			} else {
@@ -84,19 +101,37 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case permissionRequestMsg:
 		m.pendingAsk = &pendingPermission{toolName: msg.toolName, description: msg.description, respond: msg.respond}
-		m.appendLog(entryPermission, fmt.Sprintf("permission needed for %s: %s  [y/n]", msg.toolName, msg.description))
+		if e := m.openToolEntry(msg.toolName); e != nil {
+			e.status = toolAwaiting
+			m.refresh()
+		}
+		return m, nil
+
+	case assistantTextMsg:
+		m.addEntry(&logEntry{kind: entryAssistant, text: msg.text})
 		return m, nil
 
 	case toolCallStartedMsg:
-		m.appendLog(entryToolCall, fmt.Sprintf("→ %s(%s)", msg.name, summarizeInput(msg.input)))
+		m.addEntry(&logEntry{kind: entryTool, toolName: msg.name, toolInput: msg.input, status: toolRunning})
 		return m, nil
 
 	case toolCallFinishedMsg:
-		kind := entryToolResult
-		if msg.result.IsError {
-			kind = entryToolError
+		e := m.openToolEntry(msg.name)
+		if e == nil {
+			// Unknown tools fail before a call is announced.
+			e = &logEntry{kind: entryTool, toolName: msg.name, status: toolRunning}
+			m.log = append(m.log, e)
 		}
-		m.appendLog(kind, fmt.Sprintf("  %s", truncateForDisplay(msg.result.Content)))
+		e.finished = true
+		e.result = msg.result.Content
+		switch {
+		case e.status == toolDenied:
+		case msg.result.IsError:
+			e.status = toolFailed
+		default:
+			e.status = toolDone
+		}
+		m.refresh()
 		return m, nil
 
 	case turnDoneMsg:
@@ -104,12 +139,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.cancelTurn = nil
 		if msg.err != nil {
 			m.err = msg.err
-			m.appendLog(entryError, msg.err.Error())
-		} else if len(m.agent.History) > 0 {
-			last := m.agent.History[len(m.agent.History)-1]
-			if text := last.Text(); text != "" {
-				m.appendLog(entryAssistant, text)
-			}
+			m.addEntry(&logEntry{kind: entryError, text: msg.err.Error()})
 		}
 		return m, nil
 	}
@@ -155,11 +185,14 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.textInput.Reset()
 		// Sending a message always jumps back to the latest output.
 		m.viewport.GotoBottom()
-		m.appendLog(entryUser, input)
+		m.addEntry(&logEntry{kind: entryUser, text: input})
 		m.processing = true
 
 		ctx, cancel := context.WithCancel(context.Background())
 		m.cancelTurn = cancel
+		m.agent.OnAssistantText = func(text string) {
+			m.program.Send(assistantTextMsg{text: text})
+		}
 		m.agent.OnToolCall = func(name string, in json.RawMessage) {
 			m.program.Send(toolCallStartedMsg{name: name, input: in})
 		}
@@ -178,11 +211,13 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m *Model) resolvePending(approved bool) {
 	pending := m.pendingAsk
 	m.pendingAsk = nil
-	verdict := "denied"
-	if approved {
-		verdict = "approved"
+	if e := m.openToolEntry(pending.toolName); e != nil {
+		e.status = toolRunning
+		if !approved {
+			e.status = toolDenied
+		}
+		m.refresh()
 	}
-	m.appendLog(entryPermission, fmt.Sprintf("  %s: %s", verdict, pending.toolName))
 	pending.respond <- approved
 }
 
@@ -204,21 +239,4 @@ func (m *Model) runTurnCmd(ctx context.Context, cancel context.CancelFunc, input
 		err := m.agent.RunTurn(ctx, input, asker)
 		return turnDoneMsg{err: err}
 	}
-}
-
-func summarizeInput(input json.RawMessage) string {
-	const maxLen = 100
-	s := string(input)
-	if len(s) > maxLen {
-		return s[:maxLen] + "..."
-	}
-	return s
-}
-
-func truncateForDisplay(s string) string {
-	const maxLen = 2000
-	if len(s) > maxLen {
-		return s[:maxLen] + "\n... [truncated for display]"
-	}
-	return s
 }

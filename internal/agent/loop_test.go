@@ -177,3 +177,21 @@ func TestRunTurn_ContextCancellationStopsLoop(t *testing.T) {
 		t.Fatal("expected an error from a cancelled context")
 	}
 }
+
+func TestRunTurn_ReportsAssistantTextAlongsideToolCalls(t *testing.T) {
+	dir := t.TempDir()
+	withText := toolCallResponse("call_1", "Bash", `{"command":"true"}`)
+	withText.Message.Content = append([]message.ContentBlock{message.TextBlock{Text: "checking first"}}, withText.Message.Content...)
+	fp := &fakeProvider{responses: []provider.CompleteResponse{withText, textResponse("done")}}
+	a := newTestAgent(dir, fp)
+
+	var got []string
+	a.OnAssistantText = func(text string) { got = append(got, text) }
+
+	if err := a.RunTurn(context.Background(), "go", alwaysApprove); err != nil {
+		t.Fatalf("RunTurn: %v", err)
+	}
+	if len(got) != 2 || got[0] != "checking first" || got[1] != "done" {
+		t.Errorf("expected both assistant texts in order, got %q", got)
+	}
+}

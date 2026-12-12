@@ -1,7 +1,11 @@
 package tui
 
 import (
+	"fmt"
+	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -100,18 +104,84 @@ func TestUpdate_ToolCallAndResultAppendLogEntries(t *testing.T) {
 	updated, _ = m.Update(toolCallFinishedMsg{name: "Bash", result: tool.Result{Content: "ok"}})
 	m = updated.(*Model)
 
-	if len(m.log) < 2 {
-		t.Fatalf("expected at least 2 log entries, got %d", len(m.log))
-	}
 	last := m.log[len(m.log)-1]
-	if last.kind != entryToolResult {
-		t.Errorf("expected last entry to be a tool result, got kind %v", last.kind)
+	if last.kind != entryTool {
+		t.Fatalf("expected last entry to be a tool entry, got kind %v", last.kind)
+	}
+	if !last.finished || last.result != "ok" || last.status != toolDone {
+		t.Errorf("expected the result to land on the call's entry, got %+v", last)
+	}
+	if len(m.log) != 2 {
+		t.Errorf("expected call and result to share one entry, got %d entries", len(m.log))
+	}
+}
+
+func TestUpdate_PermissionFlowUpdatesToolStatus(t *testing.T) {
+	m := newTestModel(t)
+	updated, _ := m.Update(toolCallStartedMsg{name: "Bash", input: []byte(`{"command":"rm x"}`)})
+	m = updated.(*Model)
+	respond := make(chan bool, 1)
+	updated, _ = m.Update(permissionRequestMsg{toolName: "Bash", description: `{"command":"rm x"}`, respond: respond})
+	m = updated.(*Model)
+
+	e := m.log[len(m.log)-1]
+	if e.status != toolAwaiting {
+		t.Fatalf("expected awaiting status, got %v", e.status)
+	}
+	if !strings.Contains(m.renderLog(), "waiting for approval") {
+		t.Error("expected the tool block to show it is waiting for approval")
+	}
+
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("n")})
+	m = updated.(*Model)
+	updated, _ = m.Update(toolCallFinishedMsg{name: "Bash", result: tool.Result{Content: "user denied permission for this tool call", IsError: true}})
+	m = updated.(*Model)
+	if e.status != toolDenied {
+		t.Errorf("expected denied status to survive the error result, got %v", e.status)
+	}
+}
+
+func TestUpdate_AssistantTextIsShownAsMarkdown(t *testing.T) {
+	m := newTestModel(t)
+	updated, _ := m.Update(assistantTextMsg{text: "some **bold** text\n\n- item one\n- item two"})
+	m = updated.(*Model)
+
+	out := ansi.Strip(m.renderLog())
+	if strings.Contains(out, "**bold**") {
+		t.Error("expected markdown emphasis markers to be rendered away")
+	}
+	if !strings.Contains(out, "• item one") {
+		t.Errorf("expected list items to render as bullets, got:\n%s", out)
+	}
+}
+
+func TestRenderTool_CapsLongOutput(t *testing.T) {
+	e := &logEntry{kind: entryTool, toolName: "Bash", toolInput: []byte(`{"command":"seq 100"}`), finished: true, status: toolDone}
+	var sb strings.Builder
+	for i := 1; i <= 100; i++ {
+		fmt.Fprintf(&sb, "%d\n", i)
+	}
+	e.result = sb.String()
+
+	out := ansi.Strip(renderTool(e, 80))
+	if !strings.Contains(out, "$ seq 100") {
+		t.Error("expected the command to be shown")
+	}
+	if !strings.Contains(out, "… +88 lines") {
+		t.Errorf("expected output capped at %d lines, got:\n%s", maxResultLines, out)
+	}
+}
+
+func TestRenderTool_StripsEscapeSequences(t *testing.T) {
+	e := &logEntry{kind: entryTool, toolName: "Bash", finished: true, status: toolDone, result: "\x1b[2J\x1b[31mred\x1b[0m"}
+	if strings.Contains(renderTool(e, 80), "\x1b[2J") {
+		t.Error("expected escape sequences from tool output to be stripped")
 	}
 }
 
 func fillLog(m *Model, n int) {
 	for i := 0; i < n; i++ {
-		m.appendLog(entryAssistant, "line")
+		m.addEntry(&logEntry{kind: entrySystem, text: "line"})
 	}
 }
 

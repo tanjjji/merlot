@@ -23,8 +23,11 @@ type Agent struct {
 
 	MaxIterations int
 
-	OnToolCall   func(name string, input json.RawMessage)
-	OnToolResult func(name string, result tool.Result)
+	// OnAssistantText receives the text of every model response that has
+	// any, including the ones that also call tools.
+	OnAssistantText func(text string)
+	OnToolCall      func(name string, input json.RawMessage)
+	OnToolResult    func(name string, result tool.Result)
 }
 
 func New(p provider.Provider, tools *tool.Registry) *Agent {
@@ -60,6 +63,9 @@ func (a *Agent) RunTurn(ctx context.Context, userInput string, ask PermissionAsk
 		}
 
 		a.History = append(a.History, resp.Message)
+		if text := resp.Message.Text(); text != "" && a.OnAssistantText != nil {
+			a.OnAssistantText(text)
+		}
 
 		if resp.StopReason != provider.StopToolUse {
 			return nil
