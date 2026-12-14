@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/tanjjji/merlot/internal/agent"
 	"github.com/tanjjji/merlot/internal/tool"
 )
 
@@ -45,26 +46,26 @@ func (m *Model) openToolEntry(name string) *logEntry {
 	return nil
 }
 
-// handleScrollKey scrolls the conversation for keys the single-line input
-// has no use for. It reports whether the key was consumed.
-func (m *Model) handleScrollKey(msg tea.KeyMsg) bool {
+// scrollViewport scrolls vp for keys the single-line input has no use for.
+// It reports whether the key was consumed.
+func scrollViewport(vp *viewport.Model, msg tea.KeyMsg) bool {
 	switch msg.String() {
 	case "up":
-		m.viewport.ScrollUp(1)
+		vp.ScrollUp(1)
 	case "down":
-		m.viewport.ScrollDown(1)
+		vp.ScrollDown(1)
 	case "pgup":
-		m.viewport.PageUp()
+		vp.PageUp()
 	case "pgdown":
-		m.viewport.PageDown()
+		vp.PageDown()
 	case "ctrl+u":
-		m.viewport.HalfPageUp()
+		vp.HalfPageUp()
 	case "ctrl+d":
-		m.viewport.HalfPageDown()
+		vp.HalfPageDown()
 	case "ctrl+home":
-		m.viewport.GotoTop()
+		vp.GotoTop()
 	case "ctrl+end":
-		m.viewport.GotoBottom()
+		vp.GotoBottom()
 	default:
 		return false
 	}
@@ -90,6 +91,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.viewport.SetYOffset(m.viewport.YOffset)
 			}
 		}
+		if m.inspector != nil {
+			m.resizeContext()
+		}
 		// The input draws its prompt and a trailing cursor cell beside the text.
 		m.textInput.Width = max(msg.Width-ansi.StringWidth(m.textInput.Prompt)-1, 1)
 		return m, nil
@@ -98,8 +102,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleKey(msg)
 
 	case tea.MouseMsg:
+		vp := &m.viewport
+		if m.inspector != nil {
+			vp = &m.inspector.viewport
+		}
 		var cmd tea.Cmd
-		m.viewport, cmd = m.viewport.Update(msg)
+		*vp, cmd = vp.Update(msg)
 		return m, cmd
 
 	case permissionRequestMsg:
@@ -112,6 +120,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case assistantTextMsg:
 		m.addEntry(&logEntry{kind: entryAssistant, text: msg.text})
+		return m, nil
+
+	case usageMsg:
+		m.usage = msg.session
 		return m, nil
 
 	case toolCallStartedMsg:
@@ -156,8 +168,11 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.picker != nil {
 		return m.handlePickerKey(msg)
 	}
+	if m.inspector != nil {
+		return m.handleContextKey(msg)
+	}
 
-	if m.handleScrollKey(msg) {
+	if scrollViewport(&m.viewport, msg) {
 		return m, nil
 	}
 
@@ -209,6 +224,9 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.agent.OnToolResult = func(name string, result tool.Result) {
 			m.program.Send(toolCallFinishedMsg{name: name, result: result})
+		}
+		m.agent.OnUsage = func(session agent.Usage) {
+			m.program.Send(usageMsg{session: session})
 		}
 
 		return m, m.runTurnCmd(ctx, cancel, input)

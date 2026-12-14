@@ -19,6 +19,7 @@ type Scenario struct {
 	WantStop     provider.StopReason
 	WantText     string
 	WantToolCall *ExpectedToolCall
+	WantUsage    provider.Usage
 }
 
 var Scenarios = []Scenario{
@@ -57,6 +58,17 @@ var Scenarios = []Scenario{
 		WantStop: provider.StopMaxTokens,
 		WantText: "once upon a",
 	},
+	{
+		Name: "reports token usage",
+		Request: provider.CompleteRequest{
+			Messages: []message.Message{
+				{Role: message.RoleUser, Content: []message.ContentBlock{message.TextBlock{Text: "how big was this?"}}},
+			},
+		},
+		WantStop:  provider.StopEndTurn,
+		WantText:  "small",
+		WantUsage: provider.Usage{InputTokens: 150, OutputTokens: 30},
+	},
 }
 
 func AssertResponse(t *testing.T, scenario Scenario, got provider.CompleteResponse) {
@@ -64,6 +76,10 @@ func AssertResponse(t *testing.T, scenario Scenario, got provider.CompleteRespon
 
 	if got.StopReason != scenario.WantStop {
 		t.Errorf("%s: stop reason = %q, want %q", scenario.Name, got.StopReason, scenario.WantStop)
+	}
+
+	if got.Usage != scenario.WantUsage {
+		t.Errorf("%s: usage = %+v, want %+v", scenario.Name, got.Usage, scenario.WantUsage)
 	}
 
 	if scenario.WantText != "" {

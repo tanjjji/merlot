@@ -37,6 +37,13 @@ var fixtures = map[string]wireResponse{
 			FinishReason: "MAX_TOKENS",
 		}},
 	},
+	"reports token usage": {
+		Candidates: []wireCandidate{{
+			Content:      wireContent{Role: "model", Parts: []wirePart{{Text: "small"}}},
+			FinishReason: "STOP",
+		}},
+		UsageMetadata: wireUsageMetadata{PromptTokenCount: 140, ToolUsePromptTokenCount: 10, CandidatesTokenCount: 20, ThoughtsTokenCount: 10},
+	},
 }
 
 func serve(t *testing.T, status int, body any, inspect func(r *http.Request, raw []byte)) *httptest.Server {

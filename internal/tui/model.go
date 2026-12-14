@@ -53,6 +53,10 @@ type assistantTextMsg struct {
 	text string
 }
 
+type usageMsg struct {
+	session agent.Usage
+}
+
 type pendingPermission struct {
 	toolName    string
 	description string
@@ -68,9 +72,11 @@ type Model struct {
 	log       []*logEntry
 	markdown  markdownRenderer
 
-	switcher    ModelSwitcher
-	picker      *modelPicker
-	activeModel string
+	switcher  ModelSwitcher
+	picker    *modelPicker
+	active    ModelEntry
+	inspector *contextView
+	usage     agent.Usage
 
 	pendingAsk *pendingPermission
 	processing bool
@@ -116,7 +122,7 @@ func NewModel(a *agent.Agent, switcher ModelSwitcher) *Model {
 		viewport:  vp,
 	}
 	m.refreshActiveModel()
-	m.addEntry(&logEntry{kind: entrySystem, text: "Type a message and press Enter. /model switches the model. Ctrl+C cancels the current turn; press again to quit."})
+	m.addEntry(&logEntry{kind: entrySystem, text: "Type a message and press Enter. /model switches the model; /context shows what the model sees. Ctrl+C cancels the current turn; press again to quit."})
 	return m
 }
 
@@ -133,5 +139,5 @@ func (m *Model) Init() tea.Cmd {
 }
 
 func (m *Model) acceptingInput() bool {
-	return !m.processing && m.pendingAsk == nil && m.picker == nil
+	return !m.processing && m.pendingAsk == nil && m.picker == nil && m.inspector == nil
 }

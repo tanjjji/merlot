@@ -58,8 +58,18 @@ type wireChoice struct {
 	FinishReason string      `json:"finish_reason"`
 }
 
+type wireUsage struct {
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+}
+
+func (u wireUsage) normalize() provider.Usage {
+	return provider.Usage{InputTokens: u.PromptTokens, OutputTokens: u.CompletionTokens}
+}
+
 type wireResponse struct {
 	Choices []wireChoice `json:"choices"`
+	Usage   wireUsage    `json:"usage"`
 	Error   *wireError   `json:"error,omitempty"`
 }
 
@@ -194,6 +204,7 @@ func (a *Adapter) Complete(ctx context.Context, req provider.CompleteRequest) (p
 	return provider.CompleteResponse{
 		Message:    fromWireMessage(choice.Message),
 		StopReason: toStopReason(choice.FinishReason),
+		Usage:      wresp.Usage.normalize(),
 	}, nil
 }
 

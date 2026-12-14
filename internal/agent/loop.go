@@ -16,6 +16,8 @@ const systemPrompt = `You are a coding assistant with access to a shell tool. Us
 
 type PermissionAsker func(toolName string, input json.RawMessage) bool
 
+type Usage = provider.Usage
+
 type Agent struct {
 	Provider provider.Provider
 	Tools    *tool.Registry
@@ -28,6 +30,11 @@ type Agent struct {
 	OnAssistantText func(text string)
 	OnToolCall      func(name string, input json.RawMessage)
 	OnToolResult    func(name string, result tool.Result)
+	OnUsage         func(session Usage)
+
+	lastUsage      Usage
+	lastUsageCover int
+	sessionUsage   Usage
 }
 
 func New(p provider.Provider, tools *tool.Registry) *Agent {
@@ -36,6 +43,25 @@ func New(p provider.Provider, tools *tool.Registry) *Agent {
 
 func (a *Agent) Reset() {
 	a.History = nil
+	a.lastUsage = Usage{}
+	a.lastUsageCover = 0
+}
+
+func (a *Agent) request() provider.CompleteRequest {
+	return provider.CompleteRequest{
+		System:   systemPrompt,
+		Messages: a.History,
+		Tools:    a.Tools.Definitions(),
+	}
+}
+
+func (a *Agent) recordUsage(u Usage) {
+	a.lastUsage = u
+	a.lastUsageCover = len(a.History)
+	a.sessionUsage = a.sessionUsage.Add(u)
+	if a.OnUsage != nil {
+		a.OnUsage(a.sessionUsage)
+	}
 }
 
 func (a *Agent) maxIterations() int {
@@ -57,16 +83,13 @@ func (a *Agent) RunTurn(ctx context.Context, userInput string, ask PermissionAsk
 			return fmt.Errorf("agent: turn cancelled: %w", err)
 		}
 
-		resp, err := a.Provider.Complete(ctx, provider.CompleteRequest{
-			System:   systemPrompt,
-			Messages: a.History,
-			Tools:    a.Tools.Definitions(),
-		})
+		resp, err := a.Provider.Complete(ctx, a.request())
 		if err != nil {
 			return fmt.Errorf("agent: provider complete: %w", err)
 		}
 
 		a.History = append(a.History, resp.Message)
+		a.recordUsage(resp.Usage)
 		if text := resp.Message.Text(); text != "" && a.OnAssistantText != nil {
 			a.OnAssistantText(text)
 		}

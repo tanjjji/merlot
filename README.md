@@ -76,6 +76,8 @@ With `google`, the adapter sends each thought signature back on the part it came
 
 - `Enter` sends a message.
 - `/model` switches the model (`↑`/`↓`, `Enter`, `Esc` in the picker).
+- `/context` opens a scrollable view of everything the next request will send: the system prompt, the tool definitions and every message block in full, with a size and token breakdown per section. `Esc` or `q` closes it.
+- `/context save [file]` writes the same context as JSON (mode `600`). Without a file it writes `merlot-context-<timestamp>.json` in the directory you ran `merlot` from.
 - `y` / `n` approves or denies a pending tool call.
 - `Ctrl+C` cancels the current turn; press it again when idle to quit.
 
@@ -85,6 +87,7 @@ With `google`, the adapter sends each thought signature back on the part it came
 2. **Turn** (`internal/agent`): your message is appended to the history and sent to the model together with the system prompt and the tool definitions.
 3. **Tool calls**: if the model asks for tools, each call is shown in the TUI and waits for your approval. An approved call runs via `sh -c` in the working directory, with a 2-minute default timeout and output capped at 30 KB. A denied or failed call goes back to the model as an error result.
 4. **Loop**: the tool results are appended to the history and the model is called again. The turn ends when the model replies without tool calls, or after 30 model round-trips.
+5. **Usage**: each response's token usage is normalized by its adapter (input includes cached prompt tokens, output includes reasoning tokens) and summed for the session, shown in the status line as `in / out`. `/context` uses the last request's usage as the real token count and estimates only what was added after it; when the provider reports no usage, every count is estimated from text size.
 
 Providers (`internal/provider`) translate between the harness's provider-agnostic message types (`internal/message`) and each API's wire format, so the loop never deals with a specific API.
 

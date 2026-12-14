@@ -27,9 +27,19 @@ const (
 	StopMaxTokens StopReason = "max_tokens"
 )
 
+type Usage struct {
+	InputTokens  int
+	OutputTokens int
+}
+
+func (u Usage) Add(o Usage) Usage {
+	return Usage{InputTokens: u.InputTokens + o.InputTokens, OutputTokens: u.OutputTokens + o.OutputTokens}
+}
+
 type CompleteResponse struct {
 	Message    message.Message
 	StopReason StopReason
+	Usage      Usage
 }
 
 type Provider interface {

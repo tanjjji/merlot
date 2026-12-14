@@ -53,9 +53,24 @@ type wireRequest struct {
 	Tools     []wireTool    `json:"tools,omitempty"`
 }
 
+type wireUsage struct {
+	InputTokens              int `json:"input_tokens"`
+	OutputTokens             int `json:"output_tokens"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+	CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+}
+
+func (u wireUsage) normalize() provider.Usage {
+	return provider.Usage{
+		InputTokens:  u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens,
+		OutputTokens: u.OutputTokens,
+	}
+}
+
 type wireResponse struct {
 	Content    []wireContentBlock `json:"content"`
 	StopReason string             `json:"stop_reason"`
+	Usage      wireUsage          `json:"usage"`
 	Error      *wireError         `json:"error,omitempty"`
 }
 
@@ -163,6 +178,7 @@ func (a *Adapter) Complete(ctx context.Context, req provider.CompleteRequest) (p
 	return provider.CompleteResponse{
 		Message:    fromWireMessage(wresp.Content),
 		StopReason: toStopReason(wresp.StopReason),
+		Usage:      wresp.Usage.normalize(),
 	}, nil
 }
 

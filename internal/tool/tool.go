@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/tanjjji/merlot/internal/provider"
 )
@@ -46,6 +48,7 @@ func (r *Registry) Definitions() []provider.ToolDefinition {
 			InputSchema: t.InputSchema(),
 		})
 	}
+	slices.SortFunc(defs, func(a, b provider.ToolDefinition) int { return strings.Compare(a.Name, b.Name) })
 	return defs
 }
 

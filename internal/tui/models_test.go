@@ -93,8 +93,8 @@ func TestPicker_NavigateAndSelect(t *testing.T) {
 	if len(sw.calls) != 1 || sw.calls[0] != "ollama/qwen3-coder" {
 		t.Errorf("calls = %v", sw.calls)
 	}
-	if m.activeModel != "qwen3-coder — ollama" {
-		t.Errorf("activeModel = %q", m.activeModel)
+	if got := modelLabel(m.active.Model, m.active.Provider); got != "qwen3-coder — ollama" {
+		t.Errorf("active model = %q", got)
 	}
 	if e := lastEntry(m); e.kind != entrySystem || !strings.Contains(e.text, "qwen3-coder — ollama") {
 		t.Errorf("last entry = %+v", e)

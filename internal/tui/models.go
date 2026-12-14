@@ -40,13 +40,13 @@ func modelLabel(model, provider string) string {
 }
 
 func (m *Model) refreshActiveModel() {
-	m.activeModel = ""
+	m.active = ModelEntry{}
 	if m.switcher == nil {
 		return
 	}
 	for _, e := range m.switcher.Models() {
 		if e.Active {
-			m.activeModel = modelLabel(e.Model, e.Provider)
+			m.active = e
 			return
 		}
 	}
@@ -73,6 +73,8 @@ func (m *Model) runCommand(input string) {
 		default:
 			m.addEntry(&logEntry{kind: entryError, text: "usage: /model [provider/model]"})
 		}
+	case "/context":
+		m.runContextCommand(strings.TrimSpace(strings.TrimPrefix(input, "/context")))
 	default:
 		m.addEntry(&logEntry{kind: entryError, text: fmt.Sprintf("unknown command %s", fields[0])})
 	}

@@ -20,19 +20,23 @@ func (m *Model) View() string {
 
 	var status string
 	switch {
+	case m.inspector != nil:
+		pct := int(m.inspector.viewport.ScrollPercent() * 100)
+		status = processingStyle.Render("● context") + statusBarStyle.Render(fmt.Sprintf("  ·  %d%%", pct))
 	case m.picker != nil:
 		status = processingStyle.Render("● choose a model")
 	case m.pendingAsk != nil:
 		status = permissionStyle.Render(fmt.Sprintf("● allow %s? y / n", m.pendingAsk.toolName))
 	case m.processing:
-		status = processingStyle.Render("● working…") + statusBarStyle.Render("  Ctrl+C to cancel")
+		status = processingStyle.Render("● working…") + statusBarStyle.Render("  Ctrl+C to cancel") + m.usageStatus()
 	default:
 		status = statusBarStyle.Render("ready")
-		if m.activeModel != "" {
-			status += statusBarStyle.Render("  ·  " + m.activeModel)
+		if m.active.Model != "" {
+			status += statusBarStyle.Render("  ·  " + m.active.Model)
 		}
+		status += m.usageStatus()
 	}
-	if !m.viewport.AtBottom() {
+	if m.inspector == nil && !m.viewport.AtBottom() {
 		pct := int(m.viewport.ScrollPercent() * 100)
 		status += statusBarStyle.Render(pickFit(m.viewport.Width-ansi.StringWidth(status),
 			fmt.Sprintf("  ·  scrolled %d%% (Ctrl+End: latest)", pct),
@@ -42,12 +46,20 @@ func (m *Model) View() string {
 
 	width := m.viewport.Width
 	help := pickFit(width,
-		"↑/↓ PgUp/PgDn wheel: scroll  ·  /model: switch model  ·  Ctrl+C: cancel/quit",
-		"↑/↓ PgUp/PgDn: scroll · /model · ^C: quit",
+		"↑/↓ PgUp/PgDn wheel: scroll  ·  /model: switch model  ·  /context: inspect  ·  Ctrl+C: cancel/quit",
+		"↑/↓ PgUp/PgDn: scroll · /model · /context · ^C: quit",
 		"^C: quit",
 	)
 	body := m.viewport.View()
-	if m.picker != nil {
+	switch {
+	case m.inspector != nil:
+		help = pickFit(width,
+			"↑/↓ PgUp/PgDn Home/End wheel: scroll  ·  Esc: close",
+			"↑/↓ · PgUp/PgDn · Esc: close",
+			"Esc: close",
+		)
+		body = m.inspector.viewport.View()
+	case m.picker != nil:
 		help = pickFit(width,
 			"↑/↓: move  ·  Enter: select  ·  Esc: cancel",
 			"↑/↓ · Enter · Esc",

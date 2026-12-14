@@ -73,9 +73,24 @@ type wirePromptFeedback struct {
 	BlockReason string `json:"blockReason"`
 }
 
+type wireUsageMetadata struct {
+	PromptTokenCount        int `json:"promptTokenCount"`
+	ToolUsePromptTokenCount int `json:"toolUsePromptTokenCount"`
+	CandidatesTokenCount    int `json:"candidatesTokenCount"`
+	ThoughtsTokenCount      int `json:"thoughtsTokenCount"`
+}
+
+func (u wireUsageMetadata) normalize() provider.Usage {
+	return provider.Usage{
+		InputTokens:  u.PromptTokenCount + u.ToolUsePromptTokenCount,
+		OutputTokens: u.CandidatesTokenCount + u.ThoughtsTokenCount,
+	}
+}
+
 type wireResponse struct {
 	Candidates     []wireCandidate     `json:"candidates"`
 	PromptFeedback *wirePromptFeedback `json:"promptFeedback,omitempty"`
+	UsageMetadata  wireUsageMetadata   `json:"usageMetadata"`
 	Error          *wireError          `json:"error,omitempty"`
 }
 
@@ -256,7 +271,7 @@ func (a *Adapter) Complete(ctx context.Context, req provider.CompleteRequest) (p
 	if err != nil {
 		return provider.CompleteResponse{}, err
 	}
-	return provider.CompleteResponse{Message: msg, StopReason: stop}, nil
+	return provider.CompleteResponse{Message: msg, StopReason: stop, Usage: wresp.UsageMetadata.normalize()}, nil
 }
 
 var _ provider.Provider = (*Adapter)(nil)

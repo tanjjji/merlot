@@ -16,9 +16,11 @@ import (
 type fakeProvider struct {
 	responses []provider.CompleteResponse
 	calls     int
+	requests  []provider.CompleteRequest
 }
 
 func (f *fakeProvider) Complete(ctx context.Context, req provider.CompleteRequest) (provider.CompleteResponse, error) {
+	f.requests = append(f.requests, req)
 	if f.calls >= len(f.responses) {
 		return provider.CompleteResponse{}, errors.New("fakeProvider: no more scripted responses")
 	}
@@ -199,8 +201,18 @@ func TestRunTurn_ReportsAssistantTextAlongsideToolCalls(t *testing.T) {
 func TestReset_ClearsHistory(t *testing.T) {
 	a := New(&fakeProvider{}, tool.NewRegistry())
 	a.History = []message.Message{{Role: message.RoleUser, Content: []message.ContentBlock{message.TextBlock{Text: "hi"}}}}
+	a.lastUsage = Usage{InputTokens: 10, OutputTokens: 2}
+	a.lastUsageCover = 1
+	a.sessionUsage = Usage{InputTokens: 30, OutputTokens: 6}
 	a.Reset()
 	if len(a.History) != 0 {
 		t.Errorf("expected empty history, got %d messages", len(a.History))
+	}
+	snap := a.Snapshot()
+	if snap.LastUsage != (Usage{}) || snap.LastUsageMessages != 0 {
+		t.Errorf("expected the last request's usage to be cleared, got %+v covering %d", snap.LastUsage, snap.LastUsageMessages)
+	}
+	if snap.SessionUsage != (Usage{InputTokens: 30, OutputTokens: 6}) {
+		t.Errorf("expected the session usage to survive a reset, got %+v", snap.SessionUsage)
 	}
 }

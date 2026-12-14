@@ -25,6 +25,11 @@ var fixtures = map[string]wireResponse{
 		Content:    []wireContentBlock{{Type: "text", Text: "once upon a"}},
 		StopReason: "max_tokens",
 	},
+	"reports token usage": {
+		Content:    []wireContentBlock{{Type: "text", Text: "small"}},
+		StopReason: "end_turn",
+		Usage:      wireUsage{InputTokens: 100, CacheCreationInputTokens: 20, CacheReadInputTokens: 30, OutputTokens: 30},
+	},
 }
 
 func TestContract(t *testing.T) {

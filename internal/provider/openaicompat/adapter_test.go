@@ -34,6 +34,13 @@ var fixtures = map[string]wireResponse{
 			FinishReason: "length",
 		}},
 	},
+	"reports token usage": {
+		Choices: []wireChoice{{
+			Message:      wireMessage{Role: "assistant", Content: "small"},
+			FinishReason: "stop",
+		}},
+		Usage: wireUsage{PromptTokens: 150, CompletionTokens: 30},
+	},
 }
 
 func TestContract(t *testing.T) {
