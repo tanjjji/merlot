@@ -56,14 +56,22 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	settings, settingsNotice, warnings, err := loadSettings(config.SettingsPath(settingsDir(dir)))
+	if err != nil {
+		return err
+	}
 	env, err := envTarget()
 	if err != nil {
 		return err
 	}
 
+	files, instructionsNotice, instructionWarnings := loadInstructions(workDir, settings.Instructions)
+	warnings = append(warnings, instructionWarnings...)
+
 	tools := tool.NewRegistry()
 	tools.Register(&tool.BashTool{WorkDir: workDir})
 	a := agent.New(nil, tools)
+	a.Instructions = files
 
 	sw := &switcher{agent: a, catalog: catalog, env: env, catalogPath: catalogPath, statePath: statePath}
 	notice, err := sw.start(state, hasState)
@@ -72,8 +80,13 @@ func run() error {
 	}
 
 	model := tui.NewModel(a, sw)
-	if notice != "" {
-		model.Notify(notice)
+	for _, n := range []string{notice, settingsNotice, instructionsNotice} {
+		if n != "" {
+			model.Notify(n)
+		}
+	}
+	for _, w := range warnings {
+		model.Warn(w)
 	}
 	prog := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion())
 	model.SetProgram(prog)

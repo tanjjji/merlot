@@ -123,6 +123,7 @@ func (m *Model) renderContext(s agent.Snapshot, screen int) string {
 		size agent.Size
 	}{
 		{"System prompt", b.System},
+		{"Instructions", b.Instructions},
 		{"Tools", b.Tools},
 		{"User text", b.UserText},
 		{"Assistant text", b.AssistantText},
@@ -134,6 +135,18 @@ func (m *Model) renderContext(s agent.Snapshot, screen int) string {
 	}
 	lines = append(lines, toolNameStyle.Render(fmt.Sprintf("  %-16s %6s %10s %10s", "Total", "", groupDigits(b.Total.Chars), groupDigits(b.Total.Tokens))))
 	lines = append(lines, wrapIndented(tokenSource(b), width, 2, gutterStyle)...)
+
+	lines = append(lines, "", contextRule(fmt.Sprintf("Instructions (%d)", len(s.Instructions)), width))
+	if len(s.Instructions) == 0 {
+		lines = append(lines, "  "+systemStyle.Render("none loaded"))
+	}
+	for _, f := range s.Instructions {
+		meta := " · " + groupDigits(len([]rune(f.Content))) + " chars"
+		if f.Truncated {
+			meta += " · truncated"
+		}
+		lines = append(lines, "  "+toolNameStyle.Render(f.Path)+gutterStyle.Render(meta))
+	}
 
 	lines = append(lines, "", contextRule("System prompt", width))
 	lines = append(lines, wrapIndented(s.System, width, 2, commandStyle)...)

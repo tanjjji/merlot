@@ -72,19 +72,45 @@ api=google     baseUrl=https://generativelanguage.googleapis.com/v1beta
 
 With `google`, the adapter sends each thought signature back on the part it came with, which Gemini 3 and later require during function calling.
 
+### Project instructions
+
+At startup merlot reads instruction files such as `AGENTS.md` and `CLAUDE.md` from the root of the directory it works in (the `path` argument, not merlot's own repository) and adds them to the system prompt, each wrapped in `<instructions path="…">`. Only the root is read: files in subdirectories are ignored.
+
+Which files are read, and whether any are, is set in `settings.json`, next to `models.json`. merlot creates it with the defaults below on its first start (if it can't, it warns and uses the defaults). It applies to every project and is edited by hand; it is read once at startup, so restart merlot after changing it.
+
+When merlot runs from a binary built inside its own git checkout (`go build`, `go run` or `go install ./cmd/merlot`), it uses `.merlot/settings.json` at the root of that checkout instead, so the settings sit next to the code. The directory is ignored by git. Binaries installed with `go install …@version` or built with `-trimpath` use the file next to `models.json`.
+
+```json
+{
+  "instructions": {
+    "enabled": true,
+    "files": ["AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "GEMINI.md"]
+  }
+}
+```
+
+| Field | Default | Description |
+|---|---|---|
+| `instructions.enabled` | `true` | `false` skips the feature entirely: no file is read |
+| `instructions.files` | as above | Paths relative to the project root, read in this order; absolute paths and `..` are rejected |
+
+A key left out keeps its default, so a file with just `{"instructions": {"enabled": false}}` also works. Unknown keys and invalid paths stop merlot at startup with an error.
+
+Missing and empty files are skipped silently. A file that is a symlink to, or an exact copy of, one already read is included once. Each file is capped at 32,000 bytes, and a truncated file ends with a note saying so. A file that can't be read (no permission, a directory with that name) is skipped with a warning when merlot starts; the files that were loaded are listed in the same place.
+
 ### Controls
 
 - `Enter` sends a message.
 - `/model` switches the model (`↑`/`↓`, `Enter`, `Esc` in the picker).
-- `/context` opens a scrollable view of everything the next request will send: the system prompt, the tool definitions and every message block in full, with a size and token breakdown per section. `Esc` or `q` closes it.
+- `/context` opens a scrollable view of everything the next request will send: the loaded instruction files, the system prompt, the tool definitions and every message block in full, with a size and token breakdown per section. `Esc` or `q` closes it.
 - `/context save [file]` writes the same context as JSON (mode `600`). Without a file it writes `merlot-context-<timestamp>.json` in the directory you ran `merlot` from.
 - `y` / `n` approves or denies a pending tool call.
 - `Ctrl+C` cancels the current turn; press it again when idle to quit.
 
 ## Flow
 
-1. **Startup** (`cmd/merlot`): load `.env`, read `models.json` and `state.json`, build the provider for the chosen model, resolve the working directory, register the `Bash` tool and start the TUI.
-2. **Turn** (`internal/agent`): your message is appended to the history and sent to the model together with the system prompt and the tool definitions.
+1. **Startup** (`cmd/merlot`): load `.env`, read `models.json` and `state.json`, read `settings.json` (creating it with the defaults if missing), build the provider for the chosen model, resolve the working directory, load the project instruction files when they are enabled, register the `Bash` tool and start the TUI.
+2. **Turn** (`internal/agent`): your message is appended to the history and sent to the model together with the system prompt (including the project instructions) and the tool definitions.
 3. **Tool calls**: if the model asks for tools, each call is shown in the TUI and waits for your approval. An approved call runs via `sh -c` in the working directory, with a 2-minute default timeout and output capped at 30 KB. A denied or failed call goes back to the model as an error result.
 4. **Loop**: the tool results are appended to the history and the model is called again. The turn ends when the model replies without tool calls, or after 30 model round-trips.
 5. **Usage**: each response's token usage is normalized by its adapter (input includes cached prompt tokens, output includes reasoning tokens) and summed for the session, shown in the status line as `in / out`. `/context` uses the last request's usage as the real token count and estimates only what was added after it; when the provider reports no usage, every count is estimated from text size.
@@ -96,7 +122,8 @@ Providers (`internal/provider`) translate between the harness's provider-agnosti
 ```
 cmd/merlot/                  entrypoint, provider construction and model switching
 internal/agent/              agent loop
-internal/config/             models.json catalog and saved state
+internal/config/             models.json catalog, saved state and settings.json
+internal/instructions/       project instruction files (AGENTS.md, CLAUDE.md, ...)
 internal/message/            provider-agnostic conversation types
 internal/provider/           Provider interface
   anthropic/                 Messages API adapter

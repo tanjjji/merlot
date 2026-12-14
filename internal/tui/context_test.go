@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -57,7 +58,7 @@ func TestContext_OpensAndClosesWithEsc(t *testing.T) {
 		t.Error("expected input to be blocked while the context view is open")
 	}
 	out := contextText(m)
-	for _, want := range []string{"System prompt", "You are a coding assistant", "Tools (0)", "Messages (0)", "no messages yet", "none reported"} {
+	for _, want := range []string{"System prompt", "You are a coding assistant", "Instructions (0)", "none loaded", "Tools (0)", "Messages (0)", "no messages yet", "none reported"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("expected %q in the context view", want)
 		}
@@ -83,6 +84,44 @@ func TestContext_ShowsEveryBlockInFull(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("expected %q in the context view", want)
 		}
+	}
+}
+
+func TestContext_ListsTheInstructionFiles(t *testing.T) {
+	m := newContextModel(t)
+	m.agent.Instructions = []agent.Instruction{
+		{Path: "AGENTS.md", Content: "always run the tests"},
+		{Path: "CLAUDE.md", Content: strings.Repeat("x", 1500), Truncated: true},
+	}
+	m = typeAndEnter(t, m, "/context")
+	out := contextText(m)
+
+	for _, want := range []string{
+		"Instructions (2)",
+		"AGENTS.md · 20 chars",
+		"CLAUDE.md · 1,500 chars · truncated",
+		`<instructions path="AGENTS.md">`,
+		"always run the tests",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("expected %q in the context view", want)
+		}
+	}
+	if !regexp.MustCompile(`Instructions\s+2\s+1,520\s`).MatchString(out) {
+		t.Errorf("expected an Instructions row with 2 items and 1,520 chars")
+	}
+}
+
+func TestWarn_ShowsAWarningEntry(t *testing.T) {
+	m := newTestModel(t)
+	m.Warn("project instructions: skipped CLAUDE.md: permission denied")
+
+	e := lastEntry(m)
+	if e.kind != entryWarning {
+		t.Errorf("kind = %v, want entryWarning", e.kind)
+	}
+	if out := ansi.Strip(m.renderEntry(e, 80)); !strings.Contains(out, "! project instructions: skipped CLAUDE.md") {
+		t.Errorf("rendered warning = %q", out)
 	}
 }
 

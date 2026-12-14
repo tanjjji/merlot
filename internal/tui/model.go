@@ -20,6 +20,7 @@ const (
 	entryTool
 	entrySystem
 	entryError
+	entryWarning
 )
 
 type toolStatus int
@@ -128,6 +129,10 @@ func NewModel(a *agent.Agent, switcher ModelSwitcher) *Model {
 
 func (m *Model) Notify(text string) {
 	m.addEntry(&logEntry{kind: entrySystem, text: text})
+}
+
+func (m *Model) Warn(text string) {
+	m.addEntry(&logEntry{kind: entryWarning, text: text})
 }
 
 func (m *Model) SetProgram(p *tea.Program) {

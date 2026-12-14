@@ -171,6 +171,29 @@ func TestBreakdown_ReportedTokensAreFullyAllocated(t *testing.T) {
 	}
 }
 
+func TestBreakdown_SeparatesInstructionsFromTheSystemPrompt(t *testing.T) {
+	a := newTestAgent(t.TempDir(), &fakeProvider{})
+	a.Instructions = []Instruction{
+		{Path: "AGENTS.md", Content: strings.Repeat("a", 40)},
+		{Path: "CLAUDE.md", Content: strings.Repeat("c", 20)},
+	}
+
+	snap := a.Snapshot()
+	if !reflect.DeepEqual(snap.Instructions, a.Instructions) {
+		t.Errorf("snapshot instructions = %+v", snap.Instructions)
+	}
+	b := snap.Breakdown()
+	if b.Instructions.Items != 2 || b.Instructions.Chars != 60 || b.Instructions.Tokens != 15 {
+		t.Errorf("instructions = %+v, want 2 items, 60 chars, 15 tokens", b.Instructions)
+	}
+	if want := len(snap.System) - 60; b.System.Items != 1 || b.System.Chars != want {
+		t.Errorf("system = %+v, want 1 item and %d chars", b.System, want)
+	}
+	if b.Total.Chars != len(snap.System)+b.Tools.Chars {
+		t.Errorf("total chars = %d, want the full system prompt plus tools", b.Total.Chars)
+	}
+}
+
 func TestSave_WritesTheContextAsNeutralJSON(t *testing.T) {
 	snap := Snapshot{
 		System: "be <nice> & brief",

@@ -186,9 +186,13 @@ func LoadState(path string) (State, bool, error) {
 }
 
 func SaveState(path string, s State) error {
-	data, err := json.MarshalIndent(s, "", "  ")
+	return writeJSON(path, "state", s)
+}
+
+func writeJSON(path, what string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
-		return fmt.Errorf("config: encoding state: %w", err)
+		return fmt.Errorf("config: encoding %s: %w", what, err)
 	}
 	data = append(data, '\n')
 
@@ -197,25 +201,25 @@ func SaveState(path string, s State) error {
 		return fmt.Errorf("config: creating %s: %w", dir, err)
 	}
 
-	tmp, err := os.CreateTemp(dir, ".state-*.json")
+	tmp, err := os.CreateTemp(dir, "."+what+"-*.json")
 	if err != nil {
-		return fmt.Errorf("config: saving state: %w", err)
+		return fmt.Errorf("config: saving %s: %w", what, err)
 	}
 	defer os.Remove(tmp.Name())
 
 	if _, err := tmp.Write(data); err != nil {
 		tmp.Close()
-		return fmt.Errorf("config: saving state: %w", err)
+		return fmt.Errorf("config: saving %s: %w", what, err)
 	}
 	if err := tmp.Chmod(0o600); err != nil {
 		tmp.Close()
-		return fmt.Errorf("config: saving state: %w", err)
+		return fmt.Errorf("config: saving %s: %w", what, err)
 	}
 	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("config: saving state: %w", err)
+		return fmt.Errorf("config: saving %s: %w", what, err)
 	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
-		return fmt.Errorf("config: saving state: %w", err)
+		return fmt.Errorf("config: saving %s: %w", what, err)
 	}
 	return nil
 }

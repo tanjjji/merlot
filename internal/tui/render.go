@@ -39,6 +39,7 @@ var (
 	gutterStyle     = lipgloss.NewStyle().Foreground(colorFaint)
 	systemStyle     = lipgloss.NewStyle().Foreground(colorFaint).Italic(true)
 	errorStyle      = lipgloss.NewStyle().Bold(true).Foreground(colorFail)
+	warningStyle    = lipgloss.NewStyle().Foreground(colorPending)
 	ruleStyle       = lipgloss.NewStyle().Foreground(lipgloss.Color("237"))
 )
 
@@ -81,6 +82,8 @@ func (m *Model) renderEntry(e *logEntry, width int) string {
 		return renderTool(e, width)
 	case entryError:
 		return errorStyle.Width(width).Render("✗ " + e.text)
+	case entryWarning:
+		return warningStyle.Width(width).Render("! " + e.text)
 	default:
 		return systemStyle.Width(width).Render(e.text)
 	}
