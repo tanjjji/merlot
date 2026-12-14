@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/tanjjji/merlot/internal/message"
@@ -214,5 +215,81 @@ func TestReset_ClearsHistory(t *testing.T) {
 	}
 	if snap.SessionUsage != (Usage{InputTokens: 30, OutputTokens: 6}) {
 		t.Errorf("expected the session usage to survive a reset, got %+v", snap.SessionUsage)
+	}
+}
+
+func TestSystem_WithoutInstructionsIsTheBasePrompt(t *testing.T) {
+	fp := &fakeProvider{responses: []provider.CompleteResponse{textResponse("ok")}}
+	a := newTestAgent(t.TempDir(), fp)
+	if err := a.RunTurn(context.Background(), "hi", alwaysApprove); err != nil {
+		t.Fatalf("RunTurn: %v", err)
+	}
+	if got := fp.requests[0].System; got != systemPrompt {
+		t.Errorf("system = %q, want the base prompt", got)
+	}
+}
+
+func TestSystem_AppendsInstructionsInOrder(t *testing.T) {
+	fp := &fakeProvider{responses: []provider.CompleteResponse{textResponse("ok")}}
+	a := newTestAgent(t.TempDir(), fp)
+	a.Instructions = []Instruction{
+		{Path: "AGENTS.md", Content: "use tabs"},
+		{Path: ".claude/CLAUDE.md", Content: "run go test"},
+	}
+	if err := a.RunTurn(context.Background(), "hi", alwaysApprove); err != nil {
+		t.Fatalf("RunTurn: %v", err)
+	}
+
+	want := systemPrompt + "\n\n" + instructionsPrompt +
+		"\n\n<instructions path=\"AGENTS.md\">\nuse tabs\n</instructions>" +
+		"\n\n<instructions path=\".claude/CLAUDE.md\">\nrun go test\n</instructions>"
+	if got := fp.requests[0].System; got != want {
+		t.Errorf("system =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestSystem_ListsSkillsAfterTheInstructions(t *testing.T) {
+	fp := &fakeProvider{responses: []provider.CompleteResponse{textResponse("ok")}}
+	a := newTestAgent(t.TempDir(), fp)
+	a.Instructions = []Instruction{{Path: "AGENTS.md", Content: "use tabs"}}
+	a.Skills = []Skill{
+		{Name: "pdf", Description: "Work with PDF files."},
+		{Name: "review", Description: "Review a diff."},
+	}
+	if err := a.RunTurn(context.Background(), "hi", alwaysApprove); err != nil {
+		t.Fatalf("RunTurn: %v", err)
+	}
+
+	want := systemPrompt + "\n\n" + instructionsPrompt +
+		"\n\n<instructions path=\"AGENTS.md\">\nuse tabs\n</instructions>" +
+		"\n\n" + skillsPrompt + "\n" +
+		"\n- pdf: Work with PDF files." +
+		"\n- review: Review a diff."
+	if got := fp.requests[0].System; got != want {
+		t.Errorf("system =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestSystem_SkillsWithoutInstructions(t *testing.T) {
+	a := New(&fakeProvider{}, tool.NewRegistry())
+	a.Skills = []Skill{{Name: "pdf", Description: "Work with PDF files."}}
+
+	want := systemPrompt + "\n\n" + skillsPrompt + "\n\n- pdf: Work with PDF files."
+	if got := a.Snapshot().System; got != want {
+		t.Errorf("system =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestReset_KeepsInstructionsAndSkills(t *testing.T) {
+	a := New(&fakeProvider{}, tool.NewRegistry())
+	a.Instructions = []Instruction{{Path: "AGENTS.md", Content: "use tabs"}}
+	a.Skills = []Skill{{Name: "pdf", Description: "Work with PDF files."}}
+	a.Reset()
+	system := a.Snapshot().System
+	if len(a.Instructions) != 1 || !strings.Contains(system, "use tabs") {
+		t.Errorf("expected instructions to survive a reset, got %+v", a.Instructions)
+	}
+	if len(a.Skills) != 1 || !strings.Contains(system, "- pdf: Work with PDF files.") {
+		t.Errorf("expected skills to survive a reset, got %+v", a.Skills)
 	}
 }

@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
+	"github.com/tanjjji/merlot/internal/instructions"
 	"github.com/tanjjji/merlot/internal/message"
 	"github.com/tanjjji/merlot/internal/provider"
+	"github.com/tanjjji/merlot/internal/skills"
 	"github.com/tanjjji/merlot/internal/tool"
 )
 
@@ -14,14 +17,29 @@ const defaultMaxIterations = 30
 
 const systemPrompt = `You are a coding assistant with access to a shell tool. Use it to read, search, and modify code as needed to help the user.`
 
+const instructionsPrompt = `# Project instructions
+
+The files below come from the root of the project you are working in. They describe its conventions and rules: follow them, and prefer them over your defaults when they conflict.`
+
+const skillsPrompt = `# Skills
+
+Skills are packaged instructions for specific tasks. When a task matches one of the descriptions below, call the Skill tool with that skill's name before you start, then follow the instructions it returns.`
+
 type PermissionAsker func(toolName string, input json.RawMessage) bool
 
 type Usage = provider.Usage
+
+type Instruction = instructions.File
+
+type Skill = skills.Skill
 
 type Agent struct {
 	Provider provider.Provider
 	Tools    *tool.Registry
 	History  []message.Message
+
+	Instructions []Instruction
+	Skills       []Skill
 
 	MaxIterations int
 
@@ -47,9 +65,27 @@ func (a *Agent) Reset() {
 	a.lastUsageCover = 0
 }
 
+func (a *Agent) system() string {
+	var sb strings.Builder
+	sb.WriteString(systemPrompt)
+	if len(a.Instructions) > 0 {
+		sb.WriteString("\n\n" + instructionsPrompt)
+		for _, f := range a.Instructions {
+			fmt.Fprintf(&sb, "\n\n<instructions path=\"%s\">\n%s\n</instructions>", f.Path, f.Content)
+		}
+	}
+	if len(a.Skills) > 0 {
+		sb.WriteString("\n\n" + skillsPrompt + "\n")
+		for _, s := range a.Skills {
+			fmt.Fprintf(&sb, "\n- %s: %s", s.Name, s.Description)
+		}
+	}
+	return sb.String()
+}
+
 func (a *Agent) request() provider.CompleteRequest {
 	return provider.CompleteRequest{
-		System:   systemPrompt,
+		System:   a.system(),
 		Messages: a.History,
 		Tools:    a.Tools.Definitions(),
 	}

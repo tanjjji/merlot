@@ -10,7 +10,6 @@ import (
 
 	"github.com/tanjjji/merlot/internal/agent"
 	"github.com/tanjjji/merlot/internal/config"
-	"github.com/tanjjji/merlot/internal/tool"
 	"github.com/tanjjji/merlot/internal/tui"
 )
 
@@ -56,14 +55,23 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	settings, settingsNotice, warnings, err := loadSettings(config.SettingsPath(settingsDir(dir)))
+	if err != nil {
+		return err
+	}
 	env, err := envTarget()
 	if err != nil {
 		return err
 	}
 
-	tools := tool.NewRegistry()
-	tools.Register(&tool.BashTool{WorkDir: workDir})
-	a := agent.New(nil, tools)
+	files, instructionsNotice, instructionWarnings := loadInstructions(workDir, settings.Instructions)
+	found, skillsNotice, skillWarnings := loadSkills(workDir, settings.Skills)
+	warnings = append(warnings, instructionWarnings...)
+	warnings = append(warnings, skillWarnings...)
+
+	a := agent.New(nil, newTools(workDir, found))
+	a.Instructions = files
+	a.Skills = found
 
 	sw := &switcher{agent: a, catalog: catalog, env: env, catalogPath: catalogPath, statePath: statePath}
 	notice, err := sw.start(state, hasState)
@@ -72,8 +80,13 @@ func run() error {
 	}
 
 	model := tui.NewModel(a, sw)
-	if notice != "" {
-		model.Notify(notice)
+	for _, n := range []string{notice, settingsNotice, instructionsNotice, skillsNotice} {
+		if n != "" {
+			model.Notify(n)
+		}
+	}
+	for _, w := range warnings {
+		model.Warn(w)
 	}
 	prog := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion())
 	model.SetProgram(prog)
