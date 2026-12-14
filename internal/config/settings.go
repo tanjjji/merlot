@@ -46,8 +46,6 @@ func DefaultSettings() Settings {
 	}
 }
 
-func SettingsPath(dir string) string { return filepath.Join(dir, "settings.json") }
-
 func LoadSettings(path string) (Settings, bool, error) {
 	s := DefaultSettings()
 	data, err := os.ReadFile(path)

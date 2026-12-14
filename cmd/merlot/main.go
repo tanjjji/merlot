@@ -41,21 +41,19 @@ func run() error {
 		return err
 	}
 
-	dir, err := config.Dir()
+	paths, err := config.ResolvePaths()
 	if err != nil {
 		return err
 	}
-	catalogPath := config.CatalogPath(dir)
-	catalog, err := config.LoadCatalog(catalogPath)
+	catalog, err := config.LoadCatalog(paths.Catalog)
 	if err != nil {
 		return err
 	}
-	statePath := config.StatePath(dir)
-	state, hasState, err := config.LoadState(statePath)
+	state, hasState, err := config.LoadState(paths.State)
 	if err != nil {
 		return err
 	}
-	settings, settingsNotice, warnings, err := loadSettings(config.SettingsPath(settingsDir(dir)))
+	settings, settingsNotice, warnings, err := loadSettings(paths.Settings)
 	if err != nil {
 		return err
 	}
@@ -75,7 +73,7 @@ func run() error {
 	a.Skills = found
 	a.Setup = describeSetup(workDir, settings, files, found, tools)
 
-	sw := &switcher{agent: a, catalog: catalog, env: env, catalogPath: catalogPath, statePath: statePath}
+	sw := &switcher{agent: a, catalog: catalog, env: env, catalogPath: paths.Catalog, statePath: paths.State}
 	notice, err := sw.start(state, hasState)
 	if err != nil {
 		return err

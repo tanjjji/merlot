@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"os"
@@ -7,15 +7,6 @@ import (
 	"runtime/debug"
 	"strings"
 )
-
-const sourceSettingsDir = ".merlot"
-
-func settingsDir(configDir string) string {
-	if repo, ok := sourceRepo(); ok {
-		return filepath.Join(repo, sourceSettingsDir)
-	}
-	return configDir
-}
 
 func sourceRepo() (string, bool) {
 	info, ok := debug.ReadBuildInfo()

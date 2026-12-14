@@ -44,8 +44,8 @@ func newTestSwitcher(t *testing.T) (*switcher, *agent.Agent) {
 	return &switcher{
 		agent:       a,
 		catalog:     testCatalog(),
-		catalogPath: config.CatalogPath(dir),
-		statePath:   config.StatePath(dir),
+		catalogPath: filepath.Join(dir, "models.json"),
+		statePath:   filepath.Join(dir, "state.json"),
 	}, a
 }
 

@@ -13,9 +13,22 @@ go build -o merlot ./cmd/merlot
 
 `path` is the directory the agent works in; it defaults to the current directory.
 
+### Runtime files
+
+merlot reads `models.json` and `settings.json`, which you edit, and writes `state.json` for itself. Where they live depends on the `ENVIRONMENT` variable, which can also come from the `.env` file:
+
+| `ENVIRONMENT` | `models.json`, `settings.json` | `state.json` |
+|---|---|---|
+| unset, or anything but `dev` | `$XDG_CONFIG_HOME/merlot` (default `~/.config/merlot`) | `$XDG_STATE_HOME/merlot` (default `~/.local/state/merlot`) |
+| `dev` | `.config/` at the root of merlot's checkout | the same `.config/` |
+
+On macOS and Windows, which have no XDG directories, all three go in the platform's user config directory (`~/Library/Application Support/merlot`, `%AppData%\merlot`).
+
+`dev` is for working on merlot itself: the files sit next to the code, in a directory git ignores. merlot finds its checkout from the source path compiled into the binary, so it must be built inside the checkout (`go build`, `go run` or `go install ./cmd/merlot`) and without `-trimpath`; if the checkout can't be found, merlot stops at startup with an error.
+
 ### Model configuration
 
-Models are listed in `~/.config/merlot/models.json` (`$XDG_CONFIG_HOME/merlot/models.json` when set), grouped by provider. A provider is one connection: the API format, the base URL and the name of the environment variable holding its key. Keys are never stored in the file.
+Models are listed in `models.json`, grouped by provider. A provider is one connection: the API format, the base URL and the name of the environment variable holding its key. Keys are never stored in the file.
 
 ```json
 {
@@ -44,7 +57,7 @@ Models are listed in `~/.config/merlot/models.json` (`$XDG_CONFIG_HOME/merlot/mo
 
 Provider names must not contain `/` or spaces, and `env` is reserved. Key variables can also come from a `.env` file in the directory you run `merlot` from; real environment variables take precedence over it.
 
-`/model` opens a picker with every `model — provider` pair; `/model provider/model` switches directly. The choice is saved to `state.json` next to `models.json` and restored on the next start. Switching between providers with the same `api` keeps the conversation; switching to a different `api` starts a new one. Entries whose key variable is unset are marked and can't be selected until it is set.
+`/model` opens a picker with every `model — provider` pair; `/model provider/model` switches directly. The choice is saved to `state.json` and restored on the next start. Switching between providers with the same `api` keeps the conversation; switching to a different `api` starts a new one. Entries whose key variable is unset are marked and can't be selected until it is set.
 
 At startup the model is picked in this order: the `MODEL_*` variables below, then the saved choice, then the first model in `models.json`.
 
@@ -75,8 +88,6 @@ With `google`, the adapter sends each thought signature back on the part it came
 ### Settings
 
 `settings.json`, next to `models.json`, switches project instructions and skills on or off and says where to find them. merlot creates it with the defaults below on its first start (if it can't, it warns and uses the defaults). It applies to every project and is edited by hand; it is read once at startup, so restart merlot after changing it.
-
-When merlot runs from a binary built inside its own git checkout (`go build`, `go run` or `go install ./cmd/merlot`), it uses `.merlot/settings.json` at the root of that checkout instead, so the settings sit next to the code. The directory is ignored by git. Binaries installed with `go install …@version` or built with `-trimpath` use the file next to `models.json`.
 
 ```json
 {
@@ -143,7 +154,7 @@ merlot looks for `<dir>/<name>/SKILL.md` in each directory of the enabled levels
 
 ## Flow
 
-1. **Startup** (`cmd/merlot`): load `.env`, read `models.json` and `state.json`, read `settings.json` (creating it with the defaults if missing), build the provider for the chosen model, resolve the working directory, load the project instruction files and skills when they are enabled, register the `Bash` tool (and `Skill` when skills were found) and start the TUI.
+1. **Startup** (`cmd/merlot`): load `.env`, resolve where the runtime files live, read `models.json` and `state.json`, read `settings.json` (creating it with the defaults if missing), build the provider for the chosen model, resolve the working directory, load the project instruction files and skills when they are enabled, register the `Bash` tool (and `Skill` when skills were found) and start the TUI.
 2. **Turn** (`internal/agent`): your message is appended to the history and sent to the model together with the system prompt (including the project instructions and the list of skills) and the tool definitions.
 3. **Tool calls**: if the model asks for tools, each call is shown in the TUI and waits for your approval. An approved `Bash` call runs via `sh -c` in the working directory, with a 2-minute default timeout and output capped at 30 KB; an approved `Skill` call returns that skill's instructions, also capped at 30 KB. A denied or failed call goes back to the model as an error result.
 4. **Loop**: the tool results are appended to the history and the model is called again. The turn ends when the model replies without tool calls, or after 30 model round-trips.
@@ -156,7 +167,7 @@ Providers (`internal/provider`) translate between the harness's provider-agnosti
 ```
 cmd/merlot/                  entrypoint, provider construction and model switching
 internal/agent/              agent loop
-internal/config/             models.json catalog, saved state and settings.json
+internal/config/             runtime file locations, models.json catalog, saved state and settings.json
 internal/instructions/       project instruction files (AGENTS.md, CLAUDE.md, ...)
 internal/message/            provider-agnostic conversation types
 internal/provider/           Provider interface

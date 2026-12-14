@@ -143,15 +143,3 @@ func TestState_RoundTrip(t *testing.T) {
 		t.Errorf("expected only state.json in the dir, got %d files", len(files))
 	}
 }
-
-func TestDir_UsesXDGConfigHome(t *testing.T) {
-	base := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", base)
-	dir, err := Dir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if dir != filepath.Join(base, "merlot") {
-		t.Errorf("dir = %s", dir)
-	}
-}

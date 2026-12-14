@@ -1,9 +1,8 @@
-package main
+package config
 
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 )
 
@@ -14,8 +13,8 @@ func sourceTree(t *testing.T, gomod string, withGit bool) (root, file string) {
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeProjectFile(t, root, "go.mod", gomod)
-	writeProjectFile(t, filepath.Dir(file), "main.go", "package main\n")
+	writeFile(t, filepath.Join(root, "go.mod"), gomod)
+	writeFile(t, file, "package main\n")
 	if withGit {
 		if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
 			t.Fatal(err)
@@ -68,23 +67,4 @@ func TestFindSourceRepo(t *testing.T) {
 			t.Errorf("got %q; want no repo", got)
 		}
 	})
-}
-
-func TestSettingsDir_UsesTheRepoWhenBuiltFromSource(t *testing.T) {
-	_, file, _, _ := runtime.Caller(0)
-	if !filepath.IsAbs(file) {
-		t.Skip("built with -trimpath")
-	}
-	wd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	repo := filepath.Dir(filepath.Dir(wd))
-	if _, err := os.Stat(filepath.Join(repo, ".git")); err != nil {
-		t.Skip("not running from a git checkout")
-	}
-
-	if got, want := settingsDir("/config/merlot"), filepath.Join(repo, ".merlot"); got != want {
-		t.Errorf("settings dir = %q, want %q", got, want)
-	}
 }

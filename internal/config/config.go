@@ -67,18 +67,6 @@ func ValidAPI(api string) bool {
 	return false
 }
 
-func Dir() (string, error) {
-	base, err := os.UserConfigDir()
-	if err != nil {
-		return "", fmt.Errorf("config: locating user config dir: %w", err)
-	}
-	return filepath.Join(base, "merlot"), nil
-}
-
-func CatalogPath(dir string) string { return filepath.Join(dir, "models.json") }
-
-func StatePath(dir string) string { return filepath.Join(dir, "state.json") }
-
 func LoadCatalog(path string) (Catalog, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {

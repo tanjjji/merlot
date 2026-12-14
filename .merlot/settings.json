@@ -1,0 +1,29 @@
+{
+  "instructions": {
+    "enabled": true,
+    "files": [
+      "AGENTS.md",
+      "CLAUDE.md",
+      ".claude/CLAUDE.md",
+      "CLAUDE.local.md",
+      "GEMINI.md"
+    ]
+  },
+  "skills": {
+    "enabled": true,
+    "project": {
+      "enabled": true,
+      "dirs": [
+        ".claude/skills",
+        ".agents/skills"
+      ]
+    },
+    "global": {
+      "enabled": true,
+      "dirs": [
+        "~/.claude/skills",
+        "~/.agents/skills"
+      ]
+    }
+  }
+}

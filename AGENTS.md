@@ -13,3 +13,6 @@ Each layer owns its concern; none reaches into another's.
 1. Never commit or open a PR. Finish with a suggested commit message in Karma style (`type(scope): subject` + body).
 2. Write no code comments unless asked.
 3. Add no new dependency without first stating why it's needed and what it gains over the standard library or current deps.
+4. Every file merlot reads or writes at runtime (`models.json`, `settings.json`, `state.json`, sessions and any future one) is located by one shared resolver; never build such a path anywhere else.
+   - `ENVIRONMENT=dev`: all of them live in `.config/` at the root of merlot's own checkout, which is gitignored. If the checkout can't be found, startup fails instead of falling back.
+   - Any other value, or unset: they live outside the repository, following the XDG base directories. Configuration the user edits (`models.json`, `settings.json`) goes in `$XDG_CONFIG_HOME/merlot` (default `~/.config/merlot`); state merlot writes for itself (`state.json`, sessions) goes in `$XDG_STATE_HOME/merlot` (default `~/.local/state/merlot`).
