@@ -58,7 +58,7 @@ func TestContext_OpensAndClosesWithEsc(t *testing.T) {
 		t.Error("expected input to be blocked while the context view is open")
 	}
 	out := contextText(m)
-	for _, want := range []string{"System prompt", "You are a coding assistant", "Instructions (0)", "none loaded", "Tools (0)", "Messages (0)", "no messages yet", "none reported"} {
+	for _, want := range []string{"System prompt", "You are a coding assistant", "Instructions (0)", "Skills (0)", "none loaded", "Tools (0)", "Messages (0)", "no messages yet", "none reported"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("expected %q in the context view", want)
 		}
@@ -109,6 +109,31 @@ func TestContext_ListsTheInstructionFiles(t *testing.T) {
 	}
 	if !regexp.MustCompile(`Instructions\s+2\s+1,520\s`).MatchString(out) {
 		t.Errorf("expected an Instructions row with 2 items and 1,520 chars")
+	}
+}
+
+func TestContext_ListsTheSkills(t *testing.T) {
+	m := newContextModel(t)
+	m.agent.Skills = []agent.Skill{
+		{Name: "pdf", Description: "Work with PDF files.", Scope: "project", Path: "/skills/pdf/SKILL.md"},
+		{Name: "review", Description: "Review a diff.", Scope: "global", Path: "/skills/review/SKILL.md"},
+	}
+	m = typeAndEnter(t, m, "/context")
+	out := contextText(m)
+
+	for _, want := range []string{
+		"Skills (2)",
+		"pdf · project · /skills/pdf/SKILL.md",
+		"review · global · /skills/review/SKILL.md",
+		"Review a diff.",
+		"- pdf: Work with PDF files.",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("expected %q in the context view", want)
+		}
+	}
+	if !regexp.MustCompile(`Skills\s+2\s+43\s`).MatchString(out) {
+		t.Errorf("expected a Skills row with 2 items and 43 chars")
 	}
 }
 

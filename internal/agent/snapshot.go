@@ -17,6 +17,7 @@ const charsPerToken = 4
 type Snapshot struct {
 	System       string
 	Instructions []Instruction
+	Skills       []Skill
 	Tools        []provider.ToolDefinition
 	Messages     []message.Message
 
@@ -34,6 +35,7 @@ func (a *Agent) Snapshot() Snapshot {
 	return Snapshot{
 		System:            req.System,
 		Instructions:      slices.Clone(a.Instructions),
+		Skills:            slices.Clone(a.Skills),
 		Tools:             req.Tools,
 		Messages:          msgs,
 		LastUsage:         a.lastUsage,
@@ -51,6 +53,7 @@ type Size struct {
 type Breakdown struct {
 	System        Size
 	Instructions  Size
+	Skills        Size
 	Tools         Size
 	UserText      Size
 	AssistantText Size
@@ -62,10 +65,11 @@ type Breakdown struct {
 
 func (s Snapshot) Breakdown() Breakdown {
 	var b Breakdown
-	sections := []*Size{&b.System, &b.Instructions, &b.Tools, &b.UserText, &b.AssistantText, &b.ToolCalls, &b.ToolResults}
+	sections := []*Size{&b.System, &b.Instructions, &b.Skills, &b.Tools, &b.UserText, &b.AssistantText, &b.ToolCalls, &b.ToolResults}
 	const (
 		system = iota
 		instructions
+		skills
 		tools
 		userText
 		assistantText
@@ -83,14 +87,19 @@ func (s Snapshot) Breakdown() Breakdown {
 		}
 	}
 
-	instructionChars := 0
+	listedChars := 0
 	for _, f := range s.Instructions {
 		chars := utf8.RuneCountInString(f.Content)
-		instructionChars += chars
+		listedChars += chars
 		add(instructions, chars, reported > 0)
 	}
+	for _, sk := range s.Skills {
+		chars := utf8.RuneCountInString(sk.Name) + utf8.RuneCountInString(sk.Description)
+		listedChars += chars
+		add(skills, chars, reported > 0)
+	}
 	if s.System != "" {
-		add(system, max(utf8.RuneCountInString(s.System)-instructionChars, 0), reported > 0)
+		add(system, max(utf8.RuneCountInString(s.System)-listedChars, 0), reported > 0)
 	}
 	for _, t := range s.Tools {
 		add(tools, utf8.RuneCountInString(t.Name)+utf8.RuneCountInString(t.Description)+utf8.RuneCount(t.InputSchema), reported > 0)

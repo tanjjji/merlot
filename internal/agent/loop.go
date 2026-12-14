@@ -9,6 +9,7 @@ import (
 	"github.com/tanjjji/merlot/internal/instructions"
 	"github.com/tanjjji/merlot/internal/message"
 	"github.com/tanjjji/merlot/internal/provider"
+	"github.com/tanjjji/merlot/internal/skills"
 	"github.com/tanjjji/merlot/internal/tool"
 )
 
@@ -20,11 +21,17 @@ const instructionsPrompt = `# Project instructions
 
 The files below come from the root of the project you are working in. They describe its conventions and rules: follow them, and prefer them over your defaults when they conflict.`
 
+const skillsPrompt = `# Skills
+
+Skills are packaged instructions for specific tasks. When a task matches one of the descriptions below, call the Skill tool with that skill's name before you start, then follow the instructions it returns.`
+
 type PermissionAsker func(toolName string, input json.RawMessage) bool
 
 type Usage = provider.Usage
 
 type Instruction = instructions.File
+
+type Skill = skills.Skill
 
 type Agent struct {
 	Provider provider.Provider
@@ -32,6 +39,7 @@ type Agent struct {
 	History  []message.Message
 
 	Instructions []Instruction
+	Skills       []Skill
 
 	MaxIterations int
 
@@ -58,15 +66,19 @@ func (a *Agent) Reset() {
 }
 
 func (a *Agent) system() string {
-	if len(a.Instructions) == 0 {
-		return systemPrompt
-	}
 	var sb strings.Builder
 	sb.WriteString(systemPrompt)
-	sb.WriteString("\n\n")
-	sb.WriteString(instructionsPrompt)
-	for _, f := range a.Instructions {
-		fmt.Fprintf(&sb, "\n\n<instructions path=\"%s\">\n%s\n</instructions>", f.Path, f.Content)
+	if len(a.Instructions) > 0 {
+		sb.WriteString("\n\n" + instructionsPrompt)
+		for _, f := range a.Instructions {
+			fmt.Fprintf(&sb, "\n\n<instructions path=\"%s\">\n%s\n</instructions>", f.Path, f.Content)
+		}
+	}
+	if len(a.Skills) > 0 {
+		sb.WriteString("\n\n" + skillsPrompt + "\n")
+		for _, s := range a.Skills {
+			fmt.Fprintf(&sb, "\n- %s: %s", s.Name, s.Description)
+		}
 	}
 	return sb.String()
 }

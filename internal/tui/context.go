@@ -124,6 +124,7 @@ func (m *Model) renderContext(s agent.Snapshot, screen int) string {
 	}{
 		{"System prompt", b.System},
 		{"Instructions", b.Instructions},
+		{"Skills", b.Skills},
 		{"Tools", b.Tools},
 		{"User text", b.UserText},
 		{"Assistant text", b.AssistantText},
@@ -146,6 +147,19 @@ func (m *Model) renderContext(s agent.Snapshot, screen int) string {
 			meta += " · truncated"
 		}
 		lines = append(lines, "  "+toolNameStyle.Render(f.Path)+gutterStyle.Render(meta))
+	}
+
+	lines = append(lines, "", contextRule(fmt.Sprintf("Skills (%d)", len(s.Skills)), width))
+	if len(s.Skills) == 0 {
+		lines = append(lines, "  "+systemStyle.Render("none loaded"))
+	}
+	for _, sk := range s.Skills {
+		meta := " · " + sk.Path
+		if sk.Scope != "" {
+			meta = " · " + sk.Scope + meta
+		}
+		lines = append(lines, "  "+toolNameStyle.Render(sk.Name)+gutterStyle.Render(meta))
+		lines = append(lines, wrapIndented(sk.Description, width, 4, resultStyle)...)
 	}
 
 	lines = append(lines, "", contextRule("System prompt", width))

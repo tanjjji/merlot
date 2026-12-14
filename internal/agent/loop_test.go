@@ -248,11 +248,48 @@ func TestSystem_AppendsInstructionsInOrder(t *testing.T) {
 	}
 }
 
-func TestReset_KeepsInstructions(t *testing.T) {
+func TestSystem_ListsSkillsAfterTheInstructions(t *testing.T) {
+	fp := &fakeProvider{responses: []provider.CompleteResponse{textResponse("ok")}}
+	a := newTestAgent(t.TempDir(), fp)
+	a.Instructions = []Instruction{{Path: "AGENTS.md", Content: "use tabs"}}
+	a.Skills = []Skill{
+		{Name: "pdf", Description: "Work with PDF files."},
+		{Name: "review", Description: "Review a diff."},
+	}
+	if err := a.RunTurn(context.Background(), "hi", alwaysApprove); err != nil {
+		t.Fatalf("RunTurn: %v", err)
+	}
+
+	want := systemPrompt + "\n\n" + instructionsPrompt +
+		"\n\n<instructions path=\"AGENTS.md\">\nuse tabs\n</instructions>" +
+		"\n\n" + skillsPrompt + "\n" +
+		"\n- pdf: Work with PDF files." +
+		"\n- review: Review a diff."
+	if got := fp.requests[0].System; got != want {
+		t.Errorf("system =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestSystem_SkillsWithoutInstructions(t *testing.T) {
+	a := New(&fakeProvider{}, tool.NewRegistry())
+	a.Skills = []Skill{{Name: "pdf", Description: "Work with PDF files."}}
+
+	want := systemPrompt + "\n\n" + skillsPrompt + "\n\n- pdf: Work with PDF files."
+	if got := a.Snapshot().System; got != want {
+		t.Errorf("system =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestReset_KeepsInstructionsAndSkills(t *testing.T) {
 	a := New(&fakeProvider{}, tool.NewRegistry())
 	a.Instructions = []Instruction{{Path: "AGENTS.md", Content: "use tabs"}}
+	a.Skills = []Skill{{Name: "pdf", Description: "Work with PDF files."}}
 	a.Reset()
-	if len(a.Instructions) != 1 || !strings.Contains(a.Snapshot().System, "use tabs") {
+	system := a.Snapshot().System
+	if len(a.Instructions) != 1 || !strings.Contains(system, "use tabs") {
 		t.Errorf("expected instructions to survive a reset, got %+v", a.Instructions)
+	}
+	if len(a.Skills) != 1 || !strings.Contains(system, "- pdf: Work with PDF files.") {
+		t.Errorf("expected skills to survive a reset, got %+v", a.Skills)
 	}
 }

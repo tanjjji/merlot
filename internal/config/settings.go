@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 type InstructionSettings struct {
@@ -15,8 +16,20 @@ type InstructionSettings struct {
 	Files   []string `json:"files"`
 }
 
+type SkillScope struct {
+	Enabled bool     `json:"enabled"`
+	Dirs    []string `json:"dirs"`
+}
+
+type SkillSettings struct {
+	Enabled bool       `json:"enabled"`
+	Project SkillScope `json:"project"`
+	Global  SkillScope `json:"global"`
+}
+
 type Settings struct {
 	Instructions InstructionSettings `json:"instructions"`
+	Skills       SkillSettings       `json:"skills"`
 }
 
 func DefaultSettings() Settings {
@@ -24,6 +37,11 @@ func DefaultSettings() Settings {
 		Instructions: InstructionSettings{
 			Enabled: true,
 			Files:   []string{"AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "GEMINI.md"},
+		},
+		Skills: SkillSettings{
+			Enabled: true,
+			Project: SkillScope{Enabled: true, Dirs: []string{".claude/skills", ".agents/skills"}},
+			Global:  SkillScope{Enabled: true, Dirs: []string{"~/.claude/skills", "~/.agents/skills"}},
 		},
 	}
 }
@@ -66,6 +84,44 @@ func (s Settings) Validate() error {
 			return fmt.Errorf("instructions.files[%d]: %q must be a relative path inside the project root", i, name)
 		case seen[clean]:
 			return fmt.Errorf("instructions.files: %q is listed twice", name)
+		}
+		seen[clean] = true
+	}
+
+	if err := validateDirs("skills.project.dirs", s.Skills.Project.Dirs, func(dir string) error {
+		if strings.HasPrefix(dir, "~") {
+			return errors.New("points at the home directory: list it in skills.global.dirs")
+		}
+		if !filepath.IsLocal(dir) {
+			return errors.New("must be a relative path inside the project root")
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	return validateDirs("skills.global.dirs", s.Skills.Global.Dirs, func(dir string) error {
+		if dir == "~" || strings.HasPrefix(dir, "~/") || filepath.IsAbs(dir) {
+			return nil
+		}
+		if strings.HasPrefix(dir, "~") {
+			return errors.New("only ~/ is supported for the home directory")
+		}
+		return errors.New("must be an absolute path or start with ~/")
+	})
+}
+
+func validateDirs(field string, dirs []string, check func(string) error) error {
+	seen := make(map[string]bool, len(dirs))
+	for i, dir := range dirs {
+		if dir == "" {
+			return fmt.Errorf("%s[%d] is empty", field, i)
+		}
+		if err := check(dir); err != nil {
+			return fmt.Errorf("%s[%d]: %q %w", field, i, dir, err)
+		}
+		clean := filepath.Clean(dir)
+		if seen[clean] {
+			return fmt.Errorf("%s: %q is listed twice", field, dir)
 		}
 		seen[clean] = true
 	}

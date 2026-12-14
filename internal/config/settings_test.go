@@ -60,17 +60,60 @@ func TestLoadSettings_OmittedKeysKeepTheirDefaults(t *testing.T) {
 	}
 }
 
+func TestLoadSettings_SkillScopesKeepTheirDefaults(t *testing.T) {
+	defaults := DefaultSettings()
+	cases := []struct {
+		name    string
+		content string
+		want    SkillSettings
+	}{
+		{"master switch only", `{"skills":{"enabled":false}}`,
+			SkillSettings{Enabled: false, Project: defaults.Skills.Project, Global: defaults.Skills.Global}},
+		{"global off", `{"skills":{"global":{"enabled":false}}}`,
+			SkillSettings{Enabled: true, Project: defaults.Skills.Project, Global: SkillScope{Enabled: false, Dirs: defaults.Skills.Global.Dirs}}},
+		{"project off", `{"skills":{"project":{"enabled":false}}}`,
+			SkillSettings{Enabled: true, Project: SkillScope{Enabled: false, Dirs: defaults.Skills.Project.Dirs}, Global: defaults.Skills.Global}},
+		{"custom dirs", `{"skills":{"project":{"dirs":["team/skills"]},"global":{"dirs":["/opt/skills","~/skills","~"]}}}`,
+			SkillSettings{Enabled: true, Project: SkillScope{Enabled: true, Dirs: []string{"team/skills"}}, Global: SkillScope{Enabled: true, Dirs: []string{"/opt/skills", "~/skills", "~"}}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := loadSettingsFrom(t, tc.content)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(s.Skills, tc.want) {
+				t.Errorf("skills = %+v, want %+v", s.Skills, tc.want)
+			}
+			if !reflect.DeepEqual(s.Instructions, defaults.Instructions) {
+				t.Errorf("instructions = %+v, want the defaults", s.Instructions)
+			}
+		})
+	}
+}
+
 func TestLoadSettings_Invalid(t *testing.T) {
 	cases := map[string]string{
-		"malformed json":       `{"instructions":`,
-		"unknown section":      `{"instruction":{"enabled":false}}`,
-		"unknown field":        `{"instructions":{"enable":false}}`,
-		"wrong type":           `{"instructions":{"enabled":"no"}}`,
-		"empty file name":      `{"instructions":{"files":[""]}}`,
-		"absolute path":        `{"instructions":{"files":["/etc/AGENTS.md"]}}`,
-		"outside the root":     `{"instructions":{"files":["../AGENTS.md"]}}`,
-		"duplicate file":       `{"instructions":{"files":["AGENTS.md","AGENTS.md"]}}`,
-		"duplicate once clean": `{"instructions":{"files":["AGENTS.md","./AGENTS.md"]}}`,
+		"malformed json":        `{"instructions":`,
+		"unknown section":       `{"instruction":{"enabled":false}}`,
+		"unknown field":         `{"instructions":{"enable":false}}`,
+		"wrong type":            `{"instructions":{"enabled":"no"}}`,
+		"empty file name":       `{"instructions":{"files":[""]}}`,
+		"absolute path":         `{"instructions":{"files":["/etc/AGENTS.md"]}}`,
+		"outside the root":      `{"instructions":{"files":["../AGENTS.md"]}}`,
+		"duplicate file":        `{"instructions":{"files":["AGENTS.md","AGENTS.md"]}}`,
+		"duplicate once clean":  `{"instructions":{"files":["AGENTS.md","./AGENTS.md"]}}`,
+		"old flat skills dirs":  `{"skills":{"dirs":[".claude/skills"]}}`,
+		"unknown scope":         `{"skills":{"user":{"enabled":false}}}`,
+		"empty project dir":     `{"skills":{"project":{"dirs":[""]}}}`,
+		"absolute project dir":  `{"skills":{"project":{"dirs":["/opt/skills"]}}}`,
+		"home project dir":      `{"skills":{"project":{"dirs":["~/skills"]}}}`,
+		"project dir outside":   `{"skills":{"project":{"dirs":["../skills"]}}}`,
+		"duplicate project dir": `{"skills":{"project":{"dirs":["skills","./skills"]}}}`,
+		"relative global dir":   `{"skills":{"global":{"dirs":["skills"]}}}`,
+		"other user's home":     `{"skills":{"global":{"dirs":["~bob/skills"]}}}`,
+		"duplicate global dir":  `{"skills":{"global":{"dirs":["~/skills","~/skills/"]}}}`,
+		"empty global dir":      `{"skills":{"global":{"dirs":[""]}}}`,
 	}
 	for name, content := range cases {
 		t.Run(name, func(t *testing.T) {

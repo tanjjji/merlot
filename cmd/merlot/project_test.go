@@ -9,6 +9,7 @@ import (
 
 	"github.com/tanjjji/merlot/internal/config"
 	"github.com/tanjjji/merlot/internal/instructions"
+	"github.com/tanjjji/merlot/internal/skills"
 )
 
 func writeProjectFile(t *testing.T, root, name, content string) {
@@ -130,5 +131,136 @@ func TestLoadInstructions_WarningsNameTheFeature(t *testing.T) {
 	want := []string{"project instructions: skipped AGENTS.md: not a regular file"}
 	if !reflect.DeepEqual(warnings, want) {
 		t.Errorf("warnings = %q, want %q", warnings, want)
+	}
+}
+
+func writeSkill(t *testing.T, dir, name, frontmatter string) {
+	t.Helper()
+	skillDir := filepath.Join(dir, name)
+	if err := os.MkdirAll(skillDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeProjectFile(t, skillDir, "SKILL.md", "---\n"+frontmatter+"\n---\nbody\n")
+}
+
+func skillsProject(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	dir := filepath.Join(root, ".claude", "skills")
+	writeSkill(t, dir, "pdf", "name: pdf\ndescription: Work with PDF files.")
+	writeSkill(t, dir, "review", "name: review\ndescription: Review a diff.")
+	writeSkill(t, dir, "grill-me", "name: grill-me\ndescription: Interview me.\ndisable-model-invocation: true")
+	writeSkill(t, dir, "broken", "description: no name")
+	return root
+}
+
+func skillsHome(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, ".agents", "skills")
+	writeSkill(t, dir, "deploy", "name: deploy\ndescription: Ship it.")
+	writeSkill(t, dir, "review", "name: review\ndescription: Machine-wide review.")
+	writeSkill(t, dir, "bad", "name: Bad\ndescription: Invalid name.")
+}
+
+func skillNames(found []skills.Skill) []string {
+	var out []string
+	for _, sk := range found {
+		out = append(out, sk.Name+"@"+sk.Scope)
+	}
+	return out
+}
+
+func TestLoadSkills_OffReadsNothing(t *testing.T) {
+	skillsHome(t)
+	s := config.DefaultSettings().Skills
+	s.Enabled = false
+	found, notice, warnings := loadSkills(skillsProject(t), s)
+	if found != nil || warnings != nil {
+		t.Errorf("got %v, %v; want nothing loaded and no warnings", found, warnings)
+	}
+	if notice != "skills: off (settings.json)" {
+		t.Errorf("notice = %q", notice)
+	}
+}
+
+func TestLoadSkills_Scopes(t *testing.T) {
+	const (
+		projectWarning = "skills: skipped .claude/skills/broken/SKILL.md: frontmatter has no name"
+		globalWarning  = `skills: skipped ~/.agents/skills/bad/SKILL.md: name "Bad" must be up to 64 lowercase letters, digits and hyphens`
+	)
+	cases := []struct {
+		name            string
+		project, global bool
+		found           []string
+		notice          string
+		warnings        []string
+	}{
+		{
+			name: "both", project: true, global: true,
+			found:    []string{"pdf@project", "review@project", "deploy@global"},
+			notice:   "skills: pdf, review (project) · deploy (global) · global overridden by project: review · user-only, skipped: grill-me",
+			warnings: []string{projectWarning, globalWarning},
+		},
+		{
+			name: "project only", project: true,
+			found:    []string{"pdf@project", "review@project"},
+			notice:   "skills: pdf, review (project) · user-only, skipped: grill-me · global off (settings.json)",
+			warnings: []string{projectWarning},
+		},
+		{
+			name: "global only", global: true,
+			found:    []string{"deploy@global", "review@global"},
+			notice:   "skills: deploy, review (global) · project off (settings.json)",
+			warnings: []string{globalWarning},
+		},
+		{
+			name:   "neither",
+			notice: "skills: project off (settings.json) · global off (settings.json)",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			skillsHome(t)
+			s := config.DefaultSettings().Skills
+			s.Project.Enabled = tc.project
+			s.Global.Enabled = tc.global
+
+			found, notice, warnings := loadSkills(skillsProject(t), s)
+			if got := skillNames(found); !reflect.DeepEqual(got, tc.found) {
+				t.Errorf("found = %v, want %v", got, tc.found)
+			}
+			if notice != tc.notice {
+				t.Errorf("notice = %q\nwant     %q", notice, tc.notice)
+			}
+			if !reflect.DeepEqual(warnings, tc.warnings) {
+				t.Errorf("warnings =\n%s\nwant\n%s", strings.Join(warnings, "\n"), strings.Join(tc.warnings, "\n"))
+			}
+		})
+	}
+}
+
+func TestLoadSkills_NothingFoundIsSilent(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	found, notice, warnings := loadSkills(t.TempDir(), config.DefaultSettings().Skills)
+	if found != nil || notice != "" || warnings != nil {
+		t.Errorf("got %v, %q, %v; want nothing", found, notice, warnings)
+	}
+}
+
+func TestNewTools_RegistersSkillOnlyWhenThereAreSkills(t *testing.T) {
+	toolNames := func(found []skills.Skill) []string {
+		var out []string
+		for _, d := range newTools(t.TempDir(), found).Definitions() {
+			out = append(out, d.Name)
+		}
+		return out
+	}
+	if got := toolNames(nil); !reflect.DeepEqual(got, []string{"Bash"}) {
+		t.Errorf("without skills: tools = %v, want only Bash", got)
+	}
+	if got := toolNames([]skills.Skill{{Name: "pdf"}}); !reflect.DeepEqual(got, []string{"Bash", "Skill"}) {
+		t.Errorf("with skills: tools = %v, want Bash and Skill", got)
 	}
 }
