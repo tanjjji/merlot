@@ -263,12 +263,13 @@ func TestFooter_ShowsModelAndSessionUsage(t *testing.T) {
 	}
 
 	m.Update(usageMsg{session: agent.Usage{InputTokens: 12_345, OutputTokens: 1_050}})
-	view := ansi.Strip(m.View())
+	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	footer := strings.Join(lines[len(lines)-3:], "\n")
 
-	if !strings.Contains(view, "ready  ·  claude-opus-5-5  ·  in 12.3k / out 1.1k") {
-		t.Errorf("unexpected status line in:\n%s", view)
+	if !strings.Contains(footer, "ready  ·  claude-opus-5-5  ·  in 12.3k / out 1.1k") {
+		t.Errorf("unexpected status line in:\n%s", footer)
 	}
-	if strings.Contains(view, "claude-opus-5-5 — anthropic") {
+	if strings.Contains(footer, "claude-opus-5-5 — anthropic") {
 		t.Error("expected the provider to be left out of the footer")
 	}
 }

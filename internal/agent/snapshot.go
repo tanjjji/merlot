@@ -18,6 +18,7 @@ type Snapshot struct {
 	System       string
 	Instructions []Instruction
 	Skills       []Skill
+	Setup        Setup
 	Tools        []provider.ToolDefinition
 	Messages     []message.Message
 
@@ -36,6 +37,7 @@ func (a *Agent) Snapshot() Snapshot {
 		System:            req.System,
 		Instructions:      slices.Clone(a.Instructions),
 		Skills:            slices.Clone(a.Skills),
+		Setup:             a.Setup.clone(),
 		Tools:             req.Tools,
 		Messages:          msgs,
 		LastUsage:         a.lastUsage,

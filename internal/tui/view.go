@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -69,12 +70,16 @@ func (m *Model) View() string {
 
 	// Each of these must stay on one line, or the layout below the viewport
 	// grows and pushes the top of the screen out of view.
-	return fmt.Sprintf("%s\n%s\n%s\n%s",
+	screen := []string{
 		body,
 		ansi.Truncate(status, width, "…"),
 		ansi.Truncate(m.textInput.View(), width, ""),
 		statusBarStyle.Render(ansi.Truncate(help, width, "…")),
-	)
+	}
+	if m.header != "" {
+		screen = append([]string{m.header}, screen...)
+	}
+	return strings.Join(screen, "\n")
 }
 
 // pickFit returns the first option that fits in width, else the last one.

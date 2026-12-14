@@ -13,7 +13,7 @@ import (
 	"github.com/tanjjji/merlot/internal/tool"
 )
 
-const viewportHeaderFooterLines = 3
+const footerLines = 3
 
 func (m *Model) addEntry(e *logEntry) {
 	m.log = append(m.log, e)
@@ -31,6 +31,27 @@ func (m *Model) refresh() {
 	m.viewport.SetContent(m.renderLog())
 	if follow {
 		m.viewport.GotoBottom()
+	}
+}
+
+func (m *Model) layout() {
+	if !m.ready {
+		return
+	}
+	lines := m.renderHeader(m.viewport.Width)
+	lines = lines[:min(len(lines), max(m.height-footerLines-1, 0))]
+	m.header = strings.Join(lines, "\n")
+
+	follow := m.viewport.AtBottom()
+	m.viewport.Height = max(m.height-len(lines)-footerLines, 1)
+	m.viewport.SetContent(m.renderLog())
+	if follow {
+		m.viewport.GotoBottom()
+	} else {
+		m.viewport.SetYOffset(m.viewport.YOffset)
+	}
+	if m.inspector != nil {
+		m.resizeContext()
 	}
 }
 
@@ -75,24 +96,15 @@ func scrollViewport(vp *viewport.Model, msg tea.KeyMsg) bool {
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		m.height = msg.Height
 		if !m.ready {
-			m.viewport = viewport.New(msg.Width, msg.Height-viewportHeaderFooterLines)
-			m.viewport.SetContent(m.renderLog())
+			m.viewport = viewport.New(msg.Width, 1)
 			m.ready = true
+			m.layout()
+			m.viewport.GotoTop()
 		} else {
-			follow := m.viewport.AtBottom()
 			m.viewport.Width = msg.Width
-			m.viewport.Height = msg.Height - viewportHeaderFooterLines
-			m.viewport.SetContent(m.renderLog())
-			if follow {
-				m.viewport.GotoBottom()
-			} else {
-				// Re-clamp the offset to the new height.
-				m.viewport.SetYOffset(m.viewport.YOffset)
-			}
-		}
-		if m.inspector != nil {
-			m.resizeContext()
+			m.layout()
 		}
 		// The input draws its prompt and a trailing cursor cell beside the text.
 		m.textInput.Width = max(msg.Width-ansi.StringWidth(m.textInput.Prompt)-1, 1)
@@ -152,6 +164,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case turnDoneMsg:
 		m.processing = false
 		m.cancelTurn = nil
+		m.refreshSession()
 		if msg.err != nil {
 			m.err = msg.err
 			m.addEntry(&logEntry{kind: entryError, text: msg.err.Error()})

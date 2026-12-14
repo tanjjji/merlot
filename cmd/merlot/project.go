@@ -2,8 +2,10 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/tanjjji/merlot/internal/agent"
 	"github.com/tanjjji/merlot/internal/config"
 	"github.com/tanjjji/merlot/internal/instructions"
 	"github.com/tanjjji/merlot/internal/skills"
@@ -45,18 +47,21 @@ func loadInstructions(workDir string, s config.InstructionSettings) (files []ins
 	return files, "project instructions: " + strings.Join(names, ", "), warnings
 }
 
+type namedScope struct {
+	name  string
+	scope config.SkillScope
+}
+
+func skillScopes(s config.SkillSettings) []namedScope {
+	return []namedScope{{"project", s.Project}, {"global", s.Global}}
+}
+
 func loadSkills(workDir string, s config.SkillSettings) (found []skills.Skill, notice string, warnings []string) {
 	if !s.Enabled {
 		return nil, "skills: off (settings.json)", nil
 	}
 
-	scopes := []struct {
-		name  string
-		scope config.SkillScope
-	}{
-		{"project", s.Project},
-		{"global", s.Global},
-	}
+	scopes := skillScopes(s)
 	var sources []skills.Source
 	var off []string
 	for _, sc := range scopes {
@@ -104,4 +109,51 @@ func newTools(workDir string, found []skills.Skill) *tool.Registry {
 		tools.Register(tool.NewSkillTool(found))
 	}
 	return tools
+}
+
+func describeSetup(workDir string, s config.Settings, files []instructions.File, found []skills.Skill, tools *tool.Registry) agent.Setup {
+	var setup agent.Setup
+
+	candidates := slices.Clone(s.Instructions.Files)
+	for _, name := range config.DefaultSettings().Instructions.Files {
+		if !slices.Contains(candidates, name) {
+			candidates = append(candidates, name)
+		}
+	}
+	present, _ := instructions.Load(workDir, candidates)
+	for _, f := range present {
+		loaded := slices.ContainsFunc(files, func(l instructions.File) bool { return l.Path == f.Path })
+		setup.Instructions = append(setup.Instructions, agent.Check{Name: f.Path, Loaded: loaded, Off: !loaded})
+	}
+
+	skillsOff := false
+	for _, sc := range skillScopes(s.Skills) {
+		off := !s.Skills.Enabled || !sc.scope.Enabled
+		available := found
+		if off {
+			available = skills.Load(workDir, []skills.Source{{Scope: sc.name, Dirs: sc.scope.Dirs}}).Skills
+		}
+		var names []string
+		for _, sk := range available {
+			if sk.Scope == sc.name {
+				names = append(names, sk.Name)
+			}
+		}
+		if len(names) == 0 {
+			continue
+		}
+		skillsOff = skillsOff || off
+		setup.Skills = append(setup.Skills, agent.Check{Name: sc.name, Loaded: !off, Off: off, Items: names})
+	}
+
+	bash, skill := (&tool.BashTool{}).Name(), (&tool.SkillTool{}).Name()
+	if _, ok := tools.Get(bash); ok {
+		setup.Tools = append(setup.Tools, agent.Check{Name: bash, Loaded: true})
+	}
+	if _, ok := tools.Get(skill); ok {
+		setup.Tools = append(setup.Tools, agent.Check{Name: skill, Loaded: true})
+	} else if skillsOff {
+		setup.Tools = append(setup.Tools, agent.Check{Name: skill, Off: true})
+	}
+	return setup
 }

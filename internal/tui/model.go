@@ -78,6 +78,9 @@ type Model struct {
 	active    ModelEntry
 	inspector *contextView
 	usage     agent.Usage
+	session   sessionInfo
+	header    string
+	height    int
 
 	pendingAsk *pendingPermission
 	processing bool
@@ -123,6 +126,7 @@ func NewModel(a *agent.Agent, switcher ModelSwitcher) *Model {
 		viewport:  vp,
 	}
 	m.refreshActiveModel()
+	m.refreshSession()
 	m.addEntry(&logEntry{kind: entrySystem, text: "Type a message and press Enter. /model switches the model; /context shows what the model sees. Ctrl+C cancels the current turn; press again to quit."})
 	return m
 }

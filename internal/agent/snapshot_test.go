@@ -47,13 +47,25 @@ func TestSnapshot_MatchesWhatTheProviderReceives(t *testing.T) {
 func TestSnapshot_IsACopy(t *testing.T) {
 	a := newTestAgent(t.TempDir(), &fakeProvider{})
 	a.History = []message.Message{text(message.RoleUser, "original")}
+	a.Setup = Setup{
+		Tools:        []Check{{Name: "Bash", Loaded: true}},
+		Instructions: []Check{{Name: "AGENTS.md", Loaded: true}},
+		Skills:       []Check{{Name: "project", Loaded: true, Items: []string{"pdf"}}},
+	}
 
 	snap := a.Snapshot()
 	snap.Messages[0].Content[0] = message.TextBlock{Text: "changed"}
 	snap.Messages[0].Role = message.RoleAssistant
+	snap.Setup.Tools[0].Loaded = false
+	snap.Setup.Instructions[0].Loaded = false
+	snap.Setup.Skills[0].Loaded = false
+	snap.Setup.Skills[0].Items[0] = "changed"
 
 	if got := a.History[0]; got.Text() != "original" || got.Role != message.RoleUser {
 		t.Errorf("history changed through the snapshot: %+v", got)
+	}
+	if !a.Setup.Tools[0].Loaded || !a.Setup.Instructions[0].Loaded || !a.Setup.Skills[0].Loaded || a.Setup.Skills[0].Items[0] != "pdf" {
+		t.Errorf("setup changed through the snapshot: %+v", a.Setup)
 	}
 }
 

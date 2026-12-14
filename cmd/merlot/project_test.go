@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tanjjji/merlot/internal/agent"
 	"github.com/tanjjji/merlot/internal/config"
 	"github.com/tanjjji/merlot/internal/instructions"
 	"github.com/tanjjji/merlot/internal/skills"
@@ -262,5 +263,122 @@ func TestNewTools_RegistersSkillOnlyWhenThereAreSkills(t *testing.T) {
 	}
 	if got := toolNames([]skills.Skill{{Name: "pdf"}}); !reflect.DeepEqual(got, []string{"Bash", "Skill"}) {
 		t.Errorf("with skills: tools = %v, want Bash and Skill", got)
+	}
+}
+
+func setupFor(t *testing.T, root string, s config.Settings) agent.Setup {
+	t.Helper()
+	files, _, _ := loadInstructions(root, s.Instructions)
+	found, _, _ := loadSkills(root, s.Skills)
+	return describeSetup(root, s, files, found, newTools(root, found))
+}
+
+func TestDescribeSetup_ListsOnlyContextFilesThatExist(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root := t.TempDir()
+	writeProjectFile(t, root, "AGENTS.md", "rules")
+	writeProjectFile(t, root, "GEMINI.md", "gemini rules")
+	if err := os.Symlink("AGENTS.md", filepath.Join(root, "CLAUDE.md")); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name string
+		edit func(*config.InstructionSettings)
+		want []agent.Check
+	}{
+		{
+			name: "on",
+			edit: func(*config.InstructionSettings) {},
+			want: []agent.Check{{Name: "AGENTS.md", Loaded: true}, {Name: "GEMINI.md", Loaded: true}},
+		},
+		{
+			name: "off",
+			edit: func(s *config.InstructionSettings) { s.Enabled = false },
+			want: []agent.Check{{Name: "AGENTS.md", Off: true}, {Name: "GEMINI.md", Off: true}},
+		},
+		{
+			name: "left out of the list",
+			edit: func(s *config.InstructionSettings) { s.Files = []string{"AGENTS.md"} },
+			want: []agent.Check{{Name: "AGENTS.md", Loaded: true}, {Name: "GEMINI.md", Off: true}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := config.DefaultSettings()
+			tc.edit(&s.Instructions)
+			if got := setupFor(t, root, s).Instructions; !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("instructions = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDescribeSetup_ListsOnlySkillScopesThatHaveSkills(t *testing.T) {
+	project := []string{"pdf", "review"}
+	global := []string{"deploy"}
+	cases := []struct {
+		name   string
+		edit   func(*config.SkillSettings)
+		skills []agent.Check
+		tools  []agent.Check
+	}{
+		{
+			name: "on",
+			edit: func(*config.SkillSettings) {},
+			skills: []agent.Check{
+				{Name: "project", Loaded: true, Items: project},
+				{Name: "global", Loaded: true, Items: global},
+			},
+			tools: []agent.Check{{Name: "Bash", Loaded: true}, {Name: "Skill", Loaded: true}},
+		},
+		{
+			name: "global off",
+			edit: func(s *config.SkillSettings) { s.Global.Enabled = false },
+			skills: []agent.Check{
+				{Name: "project", Loaded: true, Items: project},
+				{Name: "global", Off: true, Items: []string{"deploy", "review"}},
+			},
+			tools: []agent.Check{{Name: "Bash", Loaded: true}, {Name: "Skill", Loaded: true}},
+		},
+		{
+			name: "off",
+			edit: func(s *config.SkillSettings) { s.Enabled = false },
+			skills: []agent.Check{
+				{Name: "project", Off: true, Items: project},
+				{Name: "global", Off: true, Items: []string{"deploy", "review"}},
+			},
+			tools: []agent.Check{{Name: "Bash", Loaded: true}, {Name: "Skill", Off: true}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			skillsHome(t)
+			s := config.DefaultSettings()
+			tc.edit(&s.Skills)
+
+			got := setupFor(t, skillsProject(t), s)
+			if !reflect.DeepEqual(got.Skills, tc.skills) {
+				t.Errorf("skills = %+v, want %+v", got.Skills, tc.skills)
+			}
+			if !reflect.DeepEqual(got.Tools, tc.tools) {
+				t.Errorf("tools = %+v, want %+v", got.Tools, tc.tools)
+			}
+		})
+	}
+}
+
+func TestDescribeSetup_LeavesOutWhatDoesNotExist(t *testing.T) {
+	for _, enabled := range []bool{true, false} {
+		t.Setenv("HOME", t.TempDir())
+		s := config.DefaultSettings()
+		s.Instructions.Enabled = enabled
+		s.Skills.Enabled = enabled
+
+		got := setupFor(t, t.TempDir(), s)
+		want := agent.Setup{Tools: []agent.Check{{Name: "Bash", Loaded: true}}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("enabled=%v: setup = %+v, want only Bash", enabled, got)
+		}
 	}
 }

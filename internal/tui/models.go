@@ -102,6 +102,7 @@ func (m *Model) switchModel(provider, model string) {
 		return
 	}
 	m.refreshActiveModel()
+	m.refreshSession()
 	text := "using " + modelLabel(model, provider)
 	if reset {
 		text += " · conversation reset (different api)"

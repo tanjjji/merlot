@@ -69,9 +69,11 @@ func run() error {
 	warnings = append(warnings, instructionWarnings...)
 	warnings = append(warnings, skillWarnings...)
 
-	a := agent.New(nil, newTools(workDir, found))
+	tools := newTools(workDir, found)
+	a := agent.New(nil, tools)
 	a.Instructions = files
 	a.Skills = found
+	a.Setup = describeSetup(workDir, settings, files, found, tools)
 
 	sw := &switcher{agent: a, catalog: catalog, env: env, catalogPath: catalogPath, statePath: statePath}
 	notice, err := sw.start(state, hasState)

@@ -40,6 +40,7 @@ type Agent struct {
 
 	Instructions []Instruction
 	Skills       []Skill
+	Setup        Setup
 
 	MaxIterations int
 
