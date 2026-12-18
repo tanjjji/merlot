@@ -75,6 +75,10 @@ func (m *Model) runCommand(input string) {
 		}
 	case "/context":
 		m.runContextCommand(strings.TrimSpace(strings.TrimPrefix(input, "/context")))
+	case "/resume":
+		m.runResumeCommand(fields[1:])
+	case "/new":
+		m.runNewCommand(fields[1:])
 	default:
 		m.addEntry(&logEntry{kind: entryError, text: fmt.Sprintf("unknown command %s", fields[0])})
 	}
@@ -137,12 +141,7 @@ func (m *Model) renderPicker(width, height int) string {
 	p := m.picker
 	lines := []string{pickerTitleStyle.Render("Select a model"), ""}
 
-	rows := max(height-len(lines), 1)
-	first := 0
-	if p.cursor >= rows {
-		first = p.cursor - rows + 1
-	}
-	last := min(first+rows, len(p.entries))
+	first, last := pickerWindow(p.cursor, len(p.entries), max(height-len(lines), 1))
 
 	for i := first; i < last; i++ {
 		e := p.entries[i]

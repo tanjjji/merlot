@@ -40,6 +40,9 @@ func (m *Model) ShowHistory() {
 	m.usage = s.SessionUsage
 	m.startAtBottom = true
 	m.refreshSession()
+	if m.ready {
+		m.viewport.GotoBottom()
+	}
 }
 
 func replayedStatus(r message.ToolResultBlock) toolStatus {

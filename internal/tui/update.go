@@ -185,6 +185,9 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.picker != nil {
 		return m.handlePickerKey(msg)
 	}
+	if m.sessionPicker != nil {
+		return m.handleSessionPickerKey(msg)
+	}
 	if m.inspector != nil {
 		return m.handleContextKey(msg)
 	}

@@ -155,3 +155,20 @@ func TestRunTurn_DeniedResultUsesTheExportedText(t *testing.T) {
 		t.Errorf("result = %+v, want the DeniedResult error", r)
 	}
 }
+
+func TestNewSession_ClearsHistoryAndUsage(t *testing.T) {
+	a := newTestAgent(t.TempDir(), &fakeProvider{})
+	a.Restore(Restored{
+		Messages:          []message.Message{text(message.RoleUser, "hi")},
+		LastUsage:         Usage{InputTokens: 5, OutputTokens: 1},
+		LastUsageMessages: 1,
+		SessionUsage:      Usage{InputTokens: 50, OutputTokens: 9},
+	})
+
+	a.NewSession()
+
+	snap := a.Snapshot()
+	if len(snap.Messages) != 0 || snap.LastUsage != (Usage{}) || snap.LastUsageMessages != 0 || snap.SessionUsage != (Usage{}) {
+		t.Errorf("snapshot after NewSession = %+v", snap)
+	}
+}

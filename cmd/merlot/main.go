@@ -82,6 +82,9 @@ func run() error {
 	}
 
 	model := tui.NewModel(a, sw)
+	if sessions != nil {
+		model.SetSessions(&sessionManager{sw: sw, writer: sessions, root: paths.Sessions, workDir: workDir})
+	}
 	for _, n := range []string{notice, settingsNotice, instructionsNotice, skillsNotice, sessionsNotice} {
 		if n != "" {
 			model.Notify(n)

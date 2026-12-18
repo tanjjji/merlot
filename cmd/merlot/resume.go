@@ -36,7 +36,10 @@ func resumeSession(sw *switcher, sessions *session.Writer, root, workDir, id str
 		}
 		info = found
 	}
+	return restoreSession(sw, sessions, info)
+}
 
+func restoreSession(sw *switcher, sessions *session.Writer, info session.Info) (resumed, error) {
 	t, err := session.Load(info.Path)
 	if err != nil {
 		return resumed{}, err

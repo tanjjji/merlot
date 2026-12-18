@@ -26,6 +26,8 @@ func (m *Model) View() string {
 		status = processingStyle.Render("● context") + statusBarStyle.Render(fmt.Sprintf("  ·  %d%%", pct))
 	case m.picker != nil:
 		status = processingStyle.Render("● choose a model")
+	case m.sessionPicker != nil:
+		status = processingStyle.Render("● choose a session")
 	case m.pendingAsk != nil:
 		status = permissionStyle.Render(fmt.Sprintf("● allow %s? y / n", m.pendingAsk.toolName))
 	case m.processing:
@@ -60,12 +62,16 @@ func (m *Model) View() string {
 			"Esc: close",
 		)
 		body = m.inspector.viewport.View()
-	case m.picker != nil:
+	case m.picker != nil, m.sessionPicker != nil:
 		help = pickFit(width,
 			"↑/↓: move  ·  Enter: select  ·  Esc: cancel",
 			"↑/↓ · Enter · Esc",
 		)
-		body = m.renderPicker(width, m.viewport.Height)
+		if m.picker != nil {
+			body = m.renderPicker(width, m.viewport.Height)
+		} else {
+			body = m.renderSessionPicker(width, m.viewport.Height)
+		}
 	}
 
 	// Each of these must stay on one line, or the layout below the viewport

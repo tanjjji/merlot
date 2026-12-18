@@ -245,3 +245,33 @@ func TestProjectKey(t *testing.T) {
 		}
 	}
 }
+
+func TestWriter_SavedFollowsTheFile(t *testing.T) {
+	root := t.TempDir()
+	w := NewWriter(root, workDir)
+	if w.Saved() {
+		t.Error("saved before the first message")
+	}
+	if err := w.Record(userText("hi"), nil); err != nil {
+		t.Fatal(err)
+	}
+	first := w.ID()
+	if !w.Saved() {
+		t.Error("not saved after the first message")
+	}
+	w.Rotate()
+	if w.Saved() || w.ID() == first {
+		t.Errorf("after rotate: saved=%v id=%s, want a new unsaved id", w.Saved(), w.ID())
+	}
+	tr, err := Load(filepath.Join(w.Dir(), first+fileExt))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Continue(tr); err != nil {
+		t.Fatal(err)
+	}
+	if !w.Saved() || w.ID() != first {
+		t.Errorf("after continue: saved=%v id=%s, want %s", w.Saved(), w.ID(), first)
+	}
+	w.Close()
+}

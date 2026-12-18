@@ -80,6 +80,11 @@ func (a *Agent) Reset() {
 	a.recordErr = nil
 }
 
+func (a *Agent) NewSession() {
+	a.Reset()
+	a.sessionUsage = Usage{}
+}
+
 type Restored struct {
 	Messages          []message.Message
 	LastUsage         Usage

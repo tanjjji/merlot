@@ -35,6 +35,7 @@ type sessionInfo struct {
 	tokens    int
 	estimated bool
 	recordErr error
+	sessionID string
 }
 
 func (m *Model) refreshSession() {
@@ -52,6 +53,12 @@ func (m *Model) refreshSession() {
 		info.truncated[f.Path] = f.Truncated
 	}
 	info.recordErr = s.RecordErr
+	if m.sessions != nil {
+		info.sessionID = "new"
+		if id, saved := m.sessions.Current(); saved {
+			info.sessionID = id
+		}
+	}
 	failed := s.RecordErr != nil && !errors.Is(s.RecordErr, m.session.recordErr)
 	m.session = info
 	m.layout()
@@ -76,11 +83,14 @@ func (m *Model) renderHeader(width int) []string {
 	if s.estimated {
 		tokens = "~" + tokens
 	}
-	size := pickFit(width,
-		model+sep+headerLabel("context size")+commandStyle.Render(tokens+" · "+plural(s.messages, "message")),
-		model+sep+headerLabel("context size")+commandStyle.Render(tokens),
-		model,
-	)
+	full := model + sep + headerLabel("context size") + commandStyle.Render(tokens+" · "+plural(s.messages, "message"))
+	short := model + sep + headerLabel("context size") + commandStyle.Render(tokens)
+	options := []string{full, short, model}
+	if s.sessionID != "" {
+		session := sep + headerLabel("session") + headerValueStyle.Render(s.sessionID)
+		options = append([]string{full + session, short + session}, options...)
+	}
+	size := pickFit(width, options...)
 
 	lines := []string{title, size, " " + headerHeadingStyle.Render("Starting context:")}
 	for _, row := range s.contextRows(width - len(headerIndent)) {

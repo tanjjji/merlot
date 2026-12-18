@@ -147,7 +147,7 @@ merlot looks for `<dir>/<name>/SKILL.md` in each directory of the enabled levels
 
 ### Sessions
 
-Each conversation is saved while it happens, so a crash loses at most the line being written. The file is `sessions/<project>/<id>.jsonl` in the state directory (see [Runtime files](#runtime-files)): `<project>` is the working directory with `/` replaced by `-`, and `<id>` is the start time plus a random suffix, such as `20261218-093015-a1b2c3`, so the files sort by date. The directory is created with mode `700` and each file with mode `600`, since tool output can hold secrets. Nothing is written until the first message, so opening and closing merlot leaves no file behind.
+Each conversation is saved while it happens, so a crash loses at most the line being written. The file is `sessions/<project>/<id>.jsonl` in the state directory (see [Runtime files](#runtime-files)): `<project>` is the working directory with `/` replaced by `-`, and `<id>` is the start time plus a random suffix, such as `20261218-093015-a1b2c3`, so the files sort by date. The directory is created with mode `700` and each file with mode `600`, since tool output can hold secrets. Nothing is written until the first message, so opening and closing merlot leaves no file behind. The header shows the current session's id, or `session: new` until that first message.
 
 Each line is one JSON object, appended and never rewritten:
 
@@ -167,6 +167,8 @@ The system prompt is not saved. If a write fails, merlot warns once and stops sa
 
 #### Resuming a session
 
+From the command line:
+
 ```sh
 merlot -r                          # the session of this project with the most recent activity
 merlot -r 20261218-0930            # the session whose id is, or starts with, 20261218-0930
@@ -180,12 +182,17 @@ The conversation comes back as it was: the TUI redraws it, the token counts in t
 - The session must have been recorded with the same `api` as the model merlot starts with, since signatures and tool call ids don't carry over between APIs. Otherwise merlot stops with an error naming both; pick a model of the session's `api` with `/model` (the choice is saved for the next start) and resume again. Another model or provider with the same `api` is fine, and the switch is recorded in the file.
 - If merlot stopped while a tool call was running, that call is closed with an error result (`merlot exited before this tool call finished`), which is also written to the file, and a warning says so.
 - A last line cut short by a crash is dropped with a warning, and removed from the file when the session continues. Any other damaged line, or a file written by a newer merlot, stops startup with an error naming the file and line.
-- Resuming needs `sessions.enabled`; with it off, `-r` is an error.
+- Resuming needs `sessions.enabled`; with it off, `-r`, `/resume` and `/new` are errors.
+
+Inside merlot, `/resume` does the same without restarting. It lists the project's sessions, most recent activity first, each with that time, its model, how many messages it holds and its first prompt; the current one is marked with `●`. `↑`/`↓` and `Enter` resume one and `Esc` cancels. `/resume <id>` skips the list and takes a full id or a unique prefix, like `-r`. The screen is cleared and redrawn with the resumed conversation; the conversation you leave stays in its own file, and choosing the current session changes nothing. The same `api` rule applies: on a mismatch merlot shows the error and keeps the current conversation. A file that can't be read is left out of the list.
+
+`/new` starts a new session: the screen, the history and the token totals in the status line start over, and the previous session stays saved.
 
 ### Controls
 
 - `Enter` sends a message.
 - `/model` switches the model (`↑`/`↓`, `Enter`, `Esc` in the picker).
+- `/resume [id]` resumes a saved session of this project and `/new` starts a new one (see [Resuming a session](#resuming-a-session)).
 - `/context` opens a scrollable view of everything the next request will send: the loaded instruction files and skills, the system prompt, the tool definitions and every message block in full, with a size and token breakdown per section. `Esc` or `q` closes it.
 - `/context save [file]` writes the same context as JSON (mode `600`). Without a file it writes `merlot-context-<timestamp>.json` in the directory you ran `merlot` from.
 - `y` / `n` approves or denies a pending tool call.

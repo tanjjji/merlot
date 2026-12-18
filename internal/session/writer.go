@@ -101,6 +101,12 @@ func (w *Writer) ID() string {
 	return w.id
 }
 
+func (w *Writer) Saved() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.file != nil
+}
+
 func (w *Writer) SetModel(m Model) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
