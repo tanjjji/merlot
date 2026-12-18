@@ -31,10 +31,20 @@ type SessionSettings struct {
 	Enabled bool `json:"enabled"`
 }
 
+type PermissionRule struct {
+	Tool     string   `json:"tool"`
+	Commands []string `json:"commands,omitempty"`
+}
+
+type PermissionSettings struct {
+	AlwaysAsk []PermissionRule `json:"always_ask"`
+}
+
 type Settings struct {
 	Instructions InstructionSettings `json:"instructions"`
 	Skills       SkillSettings       `json:"skills"`
 	Sessions     SessionSettings     `json:"sessions"`
+	Permissions  PermissionSettings  `json:"permissions"`
 }
 
 func DefaultSettings() Settings {
@@ -48,7 +58,8 @@ func DefaultSettings() Settings {
 			Project: SkillScope{Enabled: true, Dirs: []string{".claude/skills", ".agents/skills"}},
 			Global:  SkillScope{Enabled: true, Dirs: []string{"~/.claude/skills", "~/.agents/skills"}},
 		},
-		Sessions: SessionSettings{Enabled: true},
+		Sessions:    SessionSettings{Enabled: true},
+		Permissions: PermissionSettings{AlwaysAsk: []PermissionRule{}},
 	}
 }
 
@@ -78,6 +89,9 @@ func SaveSettings(path string, s Settings) error {
 }
 
 func (s Settings) Validate() error {
+	if err := s.Permissions.validate(); err != nil {
+		return err
+	}
 	seen := make(map[string]bool, len(s.Instructions.Files))
 	for i, name := range s.Instructions.Files {
 		clean := filepath.Clean(name)
@@ -128,6 +142,28 @@ func validateDirs(field string, dirs []string, check func(string) error) error {
 			return fmt.Errorf("%s: %q is listed twice", field, dir)
 		}
 		seen[clean] = true
+	}
+	return nil
+}
+
+func (p PermissionSettings) validate() error {
+	for i, rule := range p.AlwaysAsk {
+		field := fmt.Sprintf("permissions.always_ask[%d]", i)
+		if strings.TrimSpace(rule.Tool) == "" {
+			return fmt.Errorf("%s.tool is empty", field)
+		}
+		seen := make(map[string]bool, len(rule.Commands))
+		for j, cmd := range rule.Commands {
+			switch {
+			case cmd == "":
+				return fmt.Errorf("%s.commands[%d] is empty", field, j)
+			case strings.ContainsAny(cmd, " \t\n"):
+				return fmt.Errorf("%s.commands[%d]: %q must be a single command name", field, j, cmd)
+			case seen[cmd]:
+				return fmt.Errorf("%s.commands: %q is listed twice", field, cmd)
+			}
+			seen[cmd] = true
+		}
 	}
 	return nil
 }

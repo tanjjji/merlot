@@ -61,7 +61,8 @@ type usageMsg struct {
 type pendingPermission struct {
 	toolName    string
 	description string
-	respond     chan bool
+	respond     chan agent.Decision
+	menu        *menu
 }
 
 type Model struct {
@@ -97,7 +98,8 @@ type Model struct {
 type permissionRequestMsg struct {
 	toolName    string
 	description string
-	respond     chan bool
+	canRemember bool
+	respond     chan agent.Decision
 }
 
 type toolCallStartedMsg struct {

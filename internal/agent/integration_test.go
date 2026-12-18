@@ -45,9 +45,9 @@ func TestEndToEnd_AdapterBashAndAsk(t *testing.T) {
 	a.OnToolCall = func(name string, _ json.RawMessage) { toolCalls = append(toolCalls, name) }
 
 	var asked []string
-	asker := func(name string, _ json.RawMessage) bool {
-		asked = append(asked, name)
-		return true
+	asker := func(req agent.PermissionRequest) agent.Decision {
+		asked = append(asked, req.Tool)
+		return agent.AllowOnce
 	}
 
 	if err := a.RunTurn(context.Background(), "write greeting.txt", asker); err != nil {

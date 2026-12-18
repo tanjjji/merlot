@@ -59,6 +59,7 @@ func run() error {
 	a := agent.New(nil, tools)
 	a.Instructions = files
 	a.Skills = found
+	a.Policy = newPolicy(settings.Permissions)
 	a.Setup = describeSetup(workDir, settings, files, found, tools)
 
 	sessions, sessionsNotice := startSessions(paths.Sessions, workDir, settings.Sessions)
@@ -114,4 +115,12 @@ func main() {
 		fmt.Fprintln(os.Stderr, "merlot:", err)
 		os.Exit(1)
 	}
+}
+
+func newPolicy(p config.PermissionSettings) *agent.Policy {
+	rules := make([]agent.Rule, len(p.AlwaysAsk))
+	for i, r := range p.AlwaysAsk {
+		rules[i] = agent.Rule{Tool: r.Tool, Commands: r.Commands}
+	}
+	return agent.NewPolicy(rules)
 }

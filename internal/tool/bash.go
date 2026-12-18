@@ -38,6 +38,14 @@ func (t *BashTool) InputSchema() json.RawMessage {
 	}`)
 }
 
+func (t *BashTool) Subjects(rawInput json.RawMessage) []string {
+	var in bashInput
+	if err := json.Unmarshal(rawInput, &in); err != nil {
+		return nil
+	}
+	return shellCommands(in.Command)
+}
+
 func (t *BashTool) Execute(ctx context.Context, rawInput json.RawMessage) (Result, error) {
 	var in bashInput
 	if err := json.Unmarshal(rawInput, &in); err != nil {

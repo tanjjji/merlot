@@ -7,6 +7,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/tanjjji/merlot/internal/agent"
 	"github.com/tanjjji/merlot/internal/tool"
 )
 
@@ -24,7 +25,7 @@ func fillWithLongContent(m *Model) {
 	m.Update(toolCallStartedMsg{name: "Bash", input: []byte(`{"command":"echo ` + strings.Repeat("z", 200) + `"}`)})
 	m.Update(toolCallFinishedMsg{name: "Bash", result: tool.Result{Content: strings.Repeat("w", 300) + "\n" + strings.Repeat("a b ", 80)}})
 	m.Update(toolCallStartedMsg{name: "Bash", input: []byte(`{"command":"x"}`)})
-	m.Update(permissionRequestMsg{toolName: "Bash", respond: make(chan bool, 1)})
+	m.Update(permissionRequestMsg{toolName: "Bash", respond: make(chan agent.Decision, 1)})
 	m.addEntry(&logEntry{kind: entryError, text: "google: api error: " + strings.Repeat("e", 200)})
 	m.textInput.SetValue(strings.Repeat("digitando ", 30))
 }

@@ -31,8 +31,6 @@ const skillsPrompt = `# Skills
 
 Skills are packaged instructions for specific tasks. When a task matches one of the descriptions below, call the Skill tool with that skill's name before you start, then follow the instructions it returns.`
 
-type PermissionAsker func(toolName string, input json.RawMessage) bool
-
 type Usage = provider.Usage
 
 type Instruction = instructions.File
@@ -53,6 +51,7 @@ type Agent struct {
 	Setup        Setup
 
 	Recorder Recorder
+	Policy   *Policy
 
 	MaxIterations int
 
@@ -80,8 +79,16 @@ func (a *Agent) Reset() {
 	a.recordErr = nil
 }
 
+func (a *Agent) policy() *Policy {
+	if a.Policy == nil {
+		a.Policy = NewPolicy(nil)
+	}
+	return a.Policy
+}
+
 func (a *Agent) NewSession() {
 	a.Reset()
+	a.policy().ResetGrants()
 	a.sessionUsage = Usage{}
 }
 
@@ -93,6 +100,7 @@ type Restored struct {
 }
 
 func (a *Agent) Restore(r Restored) int {
+	a.policy().ResetGrants()
 	a.History = slices.Clone(r.Messages)
 	a.lastUsage = r.LastUsage
 	a.lastUsageCover = r.LastUsageMessages
@@ -239,8 +247,15 @@ func (a *Agent) executeToolCall(ctx context.Context, call message.ToolCallBlock,
 		a.OnToolCall(call.Name, call.Input)
 	}
 
-	if !ask(call.Name, call.Input) {
-		return finish(tool.ErrorResultf(DeniedResult))
+	policy := a.policy()
+	if needAsk, canRemember := policy.check(t, call.Input); needAsk {
+		decision := ask(PermissionRequest{Tool: call.Name, Input: call.Input, CanRemember: canRemember})
+		if decision == Deny {
+			return finish(tool.ErrorResultf(DeniedResult))
+		}
+		if decision == AllowSession && canRemember {
+			policy.Grant(call.Name)
+		}
 	}
 
 	result, err := t.Execute(ctx, call.Input)

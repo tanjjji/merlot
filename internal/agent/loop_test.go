@@ -46,8 +46,8 @@ func toolCallResponse(id, name, input string) provider.CompleteResponse {
 	}
 }
 
-func alwaysApprove(string, json.RawMessage) bool { return true }
-func alwaysDeny(string, json.RawMessage) bool    { return false }
+func alwaysApprove(PermissionRequest) Decision { return AllowOnce }
+func alwaysDeny(PermissionRequest) Decision    { return Deny }
 
 func newTestAgent(dir string, p provider.Provider) *Agent {
 	registry := tool.NewRegistry()
@@ -90,9 +90,9 @@ func TestRunTurn_ApprovedBashRunsAndContinues(t *testing.T) {
 	a := newTestAgent(dir, fp)
 
 	var asked []string
-	asker := func(name string, _ json.RawMessage) bool {
-		asked = append(asked, name)
-		return true
+	asker := func(req PermissionRequest) Decision {
+		asked = append(asked, req.Tool)
+		return AllowOnce
 	}
 
 	if err := a.RunTurn(context.Background(), "write out.txt", asker); err != nil {

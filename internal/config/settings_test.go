@@ -181,3 +181,50 @@ func TestLoadSettings_SessionsDefaultToOn(t *testing.T) {
 		t.Error("expected an unknown sessions key to be rejected")
 	}
 }
+
+func TestLoadSettings_PermissionsDefaultToNoRules(t *testing.T) {
+	s, err := loadSettingsFrom(t, `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Permissions.AlwaysAsk) != 0 {
+		t.Errorf("always_ask = %v, want empty", s.Permissions.AlwaysAsk)
+	}
+}
+
+func TestLoadSettings_ReadsAlwaysAskRules(t *testing.T) {
+	s, err := loadSettingsFrom(t, `{"permissions":{"always_ask":[{"tool":"Bash","commands":["git","rm"]},{"tool":"Write"}]}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []PermissionRule{{Tool: "Bash", Commands: []string{"git", "rm"}}, {Tool: "Write"}}
+	if !reflect.DeepEqual(s.Permissions.AlwaysAsk, want) {
+		t.Errorf("always_ask = %+v, want %+v", s.Permissions.AlwaysAsk, want)
+	}
+}
+
+func TestLoadSettings_RejectsInvalidPermissionRules(t *testing.T) {
+	cases := map[string]string{
+		`{"permissions":{"always_ask":[{"tool":""}]}}`:                              "tool is empty",
+		`{"permissions":{"always_ask":[{"tool":"Bash","commands":[""]}]}}`:          "is empty",
+		`{"permissions":{"always_ask":[{"tool":"Bash","commands":["git push"]}]}}`:  "single command",
+		`{"permissions":{"always_ask":[{"tool":"Bash","commands":["git","git"]}]}}`: "listed twice",
+		`{"permissions":{"always_ask":[{"tool":"Bash","command":["git"]}]}}`:        "unknown field",
+	}
+	for content, want := range cases {
+		_, err := loadSettingsFrom(t, content)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: error = %v, want it to mention %q", content, err, want)
+		}
+	}
+}
+
+func TestSettingsExample_LoadsCleanly(t *testing.T) {
+	s, found, err := LoadSettings(filepath.Join("..", "..", "settings.json.example"))
+	if err != nil || !found {
+		t.Fatalf("settings.json.example: found=%v err=%v", found, err)
+	}
+	if len(s.Permissions.AlwaysAsk) == 0 {
+		t.Error("the example should show an always_ask rule")
+	}
+}

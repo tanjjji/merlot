@@ -23,7 +23,7 @@ func newTestModel(t *testing.T) *Model {
 
 func TestUpdate_PermissionRequestShowsPromptAndBlocksInput(t *testing.T) {
 	m := newTestModel(t)
-	respond := make(chan bool, 1)
+	respond := make(chan agent.Decision, 1)
 
 	updated, _ := m.Update(permissionRequestMsg{toolName: "Bash", description: `{"command":"ls"}`, respond: respond})
 	m = updated.(*Model)
@@ -38,7 +38,7 @@ func TestUpdate_PermissionRequestShowsPromptAndBlocksInput(t *testing.T) {
 
 func TestUpdate_ApprovingPermissionSendsTrueAndClearsPrompt(t *testing.T) {
 	m := newTestModel(t)
-	respond := make(chan bool, 1)
+	respond := make(chan agent.Decision, 1)
 	updated, _ := m.Update(permissionRequestMsg{toolName: "Bash", description: `{"command":"ls"}`, respond: respond})
 	m = updated.(*Model)
 
@@ -50,8 +50,8 @@ func TestUpdate_ApprovingPermissionSendsTrueAndClearsPrompt(t *testing.T) {
 	}
 	select {
 	case v := <-respond:
-		if !v {
-			t.Error("expected true to be sent on approval")
+		if v != agent.AllowOnce {
+			t.Error("expected AllowOnce to be sent on approval")
 		}
 	default:
 		t.Fatal("expected a value on the respond channel")
@@ -60,7 +60,7 @@ func TestUpdate_ApprovingPermissionSendsTrueAndClearsPrompt(t *testing.T) {
 
 func TestUpdate_DenyingPermissionSendsFalse(t *testing.T) {
 	m := newTestModel(t)
-	respond := make(chan bool, 1)
+	respond := make(chan agent.Decision, 1)
 	updated, _ := m.Update(permissionRequestMsg{toolName: "Bash", description: `{"command":"rm foo.go"}`, respond: respond})
 	m = updated.(*Model)
 
@@ -72,8 +72,8 @@ func TestUpdate_DenyingPermissionSendsFalse(t *testing.T) {
 	}
 	select {
 	case v := <-respond:
-		if v {
-			t.Error("expected false to be sent on denial")
+		if v != agent.Deny {
+			t.Error("expected Deny to be sent on denial")
 		}
 	default:
 		t.Fatal("expected a value on the respond channel")
@@ -120,7 +120,7 @@ func TestUpdate_PermissionFlowUpdatesToolStatus(t *testing.T) {
 	m := newTestModel(t)
 	updated, _ := m.Update(toolCallStartedMsg{name: "Bash", input: []byte(`{"command":"rm x"}`)})
 	m = updated.(*Model)
-	respond := make(chan bool, 1)
+	respond := make(chan agent.Decision, 1)
 	updated, _ = m.Update(permissionRequestMsg{toolName: "Bash", description: `{"command":"rm x"}`, respond: respond})
 	m = updated.(*Model)
 
@@ -215,7 +215,7 @@ func TestUpdate_ScrollKeysMoveViewport(t *testing.T) {
 func TestUpdate_ScrollKeysWorkWhilePermissionPending(t *testing.T) {
 	m := newTestModel(t)
 	fillLog(m, 100)
-	respond := make(chan bool, 1)
+	respond := make(chan agent.Decision, 1)
 	updated, _ := m.Update(permissionRequestMsg{toolName: "Bash", description: `{"command":"ls"}`, respond: respond})
 	m = updated.(*Model)
 
@@ -262,5 +262,74 @@ func TestUpdate_MouseWheelScrolls(t *testing.T) {
 	m = updated.(*Model)
 	if m.viewport.AtBottom() {
 		t.Error("expected wheel up to scroll away from the bottom")
+	}
+}
+
+func askPermission(t *testing.T, m *Model, canRemember bool) (*Model, chan agent.Decision) {
+	t.Helper()
+	respond := make(chan agent.Decision, 1)
+	updated, _ := m.Update(permissionRequestMsg{toolName: "Bash", description: `{"command":"ls"}`, canRemember: canRemember, respond: respond})
+	return updated.(*Model), respond
+}
+
+func TestUpdate_SessionShortcutSendsAllowSession(t *testing.T) {
+	m, respond := askPermission(t, newTestModel(t), true)
+
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
+	m = updated.(*Model)
+
+	if got := <-respond; got != agent.AllowSession {
+		t.Errorf("decision = %v, want AllowSession", got)
+	}
+	if m.pendingAsk != nil {
+		t.Error("expected the prompt to close")
+	}
+}
+
+func TestUpdate_SessionOptionIsHiddenWhenItCannotBeRemembered(t *testing.T) {
+	m, respond := askPermission(t, newTestModel(t), false)
+
+	if strings.Contains(m.View(), "don't ask again") {
+		t.Error("the session option should not be offered")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a")})
+	select {
+	case <-respond:
+		t.Error("the a key should do nothing without the option")
+	default:
+	}
+}
+
+func TestUpdate_MenuArrowsAndEnterChoose(t *testing.T) {
+	m, respond := askPermission(t, newTestModel(t), true)
+	if !strings.Contains(m.View(), "don't ask again") {
+		t.Error("expected the menu in the view")
+	}
+
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	m = updated.(*Model)
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+
+	if got := <-respond; got != agent.AllowSession {
+		t.Errorf("decision = %v, want AllowSession", got)
+	}
+}
+
+func TestUpdate_EscDeniesAndMenuReleasesItsSpace(t *testing.T) {
+	m := newTestModel(t)
+	before := m.viewport.Height
+	m, respond := askPermission(t, m, true)
+	if m.viewport.Height >= before {
+		t.Errorf("viewport height %d should shrink below %d while the menu is open", m.viewport.Height, before)
+	}
+
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = updated.(*Model)
+
+	if got := <-respond; got != agent.Deny {
+		t.Errorf("decision = %v, want Deny", got)
+	}
+	if m.viewport.Height != before {
+		t.Errorf("viewport height = %d, want %d after closing", m.viewport.Height, before)
 	}
 }

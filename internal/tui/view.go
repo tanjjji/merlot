@@ -29,7 +29,7 @@ func (m *Model) View() string {
 	case m.sessionPicker != nil:
 		status = processingStyle.Render("● choose a session")
 	case m.pendingAsk != nil:
-		status = permissionStyle.Render(fmt.Sprintf("● allow %s? y / n", m.pendingAsk.toolName))
+		status = permissionStyle.Render(fmt.Sprintf("● allow %s?", m.pendingAsk.toolName))
 	case m.processing:
 		status = processingStyle.Render("● working…") + statusBarStyle.Render("  Ctrl+C to cancel") + m.usageStatus()
 	default:
@@ -62,6 +62,12 @@ func (m *Model) View() string {
 			"Esc: close",
 		)
 		body = m.inspector.viewport.View()
+	case m.pendingAsk != nil:
+		help = pickFit(width,
+			"↑/↓: move  ·  Enter: select  ·  y/a/n: shortcut  ·  Esc: deny",
+			"↑/↓ · Enter · Esc: deny",
+		)
+		body += "\n" + m.pendingAsk.menu.view(width)
 	case m.picker != nil, m.sessionPicker != nil:
 		help = pickFit(width,
 			"↑/↓: move  ·  Enter: select  ·  Esc: cancel",

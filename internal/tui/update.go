@@ -39,11 +39,15 @@ func (m *Model) layout() {
 		return
 	}
 	lines := m.renderHeader(m.viewport.Width)
-	lines = lines[:min(len(lines), max(m.height-footerLines-1, 0))]
+	footer := footerLines
+	if m.pendingAsk != nil {
+		footer += m.pendingAsk.menu.height()
+	}
+	lines = lines[:min(len(lines), max(m.height-footer-1, 0))]
 	m.header = strings.Join(lines, "\n")
 
 	follow := m.viewport.AtBottom()
-	m.viewport.Height = max(m.height-len(lines)-footerLines, 1)
+	m.viewport.Height = max(m.height-len(lines)-footer, 1)
 	m.viewport.SetContent(m.renderLog())
 	if follow {
 		m.viewport.GotoBottom()
@@ -127,7 +131,18 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 
 	case permissionRequestMsg:
-		m.pendingAsk = &pendingPermission{toolName: msg.toolName, description: msg.description, respond: msg.respond}
+		options := []menuOption{{key: "y", label: "Yes"}}
+		if msg.canRemember {
+			options = append(options, menuOption{key: "a", label: "Yes, don't ask again for " + msg.toolName + " this session"})
+		}
+		options = append(options, menuOption{key: "n", label: "No"})
+		m.pendingAsk = &pendingPermission{
+			toolName:    msg.toolName,
+			description: msg.description,
+			respond:     msg.respond,
+			menu:        newMenu("Allow "+msg.toolName+"?", options...),
+		}
+		m.layout()
 		if e := m.openToolEntry(msg.toolName); e != nil {
 			e.status = toolAwaiting
 			m.refresh()
@@ -192,20 +207,24 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleContextKey(msg)
 	}
 
-	if scrollViewport(&m.viewport, msg) {
+	if m.pendingAsk != nil {
+		if k := msg.String(); k != "up" && k != "down" && scrollViewport(&m.viewport, msg) {
+			return m, nil
+		}
+		if msg.String() == "ctrl+c" {
+			m.resolvePending(agent.Deny)
+			return m, tea.Quit
+		}
+		switch m.pendingAsk.menu.update(msg) {
+		case menuChosen:
+			m.resolvePending(permissionDecision(m.pendingAsk.menu.selected().key))
+		case menuCancelled:
+			m.resolvePending(agent.Deny)
+		}
 		return m, nil
 	}
 
-	if m.pendingAsk != nil {
-		switch msg.String() {
-		case "y", "Y":
-			m.resolvePending(true)
-		case "n", "N", "esc":
-			m.resolvePending(false)
-		case "ctrl+c":
-			m.resolvePending(false)
-			return m, tea.Quit
-		}
+	if scrollViewport(&m.viewport, msg) {
 		return m, nil
 	}
 
@@ -257,31 +276,42 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *Model) resolvePending(approved bool) {
+func permissionDecision(key string) agent.Decision {
+	switch key {
+	case "y":
+		return agent.AllowOnce
+	case "a":
+		return agent.AllowSession
+	}
+	return agent.Deny
+}
+
+func (m *Model) resolvePending(decision agent.Decision) {
 	pending := m.pendingAsk
 	m.pendingAsk = nil
+	m.layout()
 	if e := m.openToolEntry(pending.toolName); e != nil {
 		e.status = toolRunning
-		if !approved {
+		if decision == agent.Deny {
 			e.status = toolDenied
 		}
 		m.refresh()
 	}
-	pending.respond <- approved
+	pending.respond <- decision
 }
 
 func (m *Model) runTurnCmd(ctx context.Context, cancel context.CancelFunc, input string) tea.Cmd {
 	return func() tea.Msg {
 		defer cancel()
 
-		asker := func(toolName string, input json.RawMessage) bool {
-			respond := make(chan bool, 1)
-			m.program.Send(permissionRequestMsg{toolName: toolName, description: string(input), respond: respond})
+		asker := func(req agent.PermissionRequest) agent.Decision {
+			respond := make(chan agent.Decision, 1)
+			m.program.Send(permissionRequestMsg{toolName: req.Tool, description: string(req.Input), canRemember: req.CanRemember, respond: respond})
 			select {
-			case approved := <-respond:
-				return approved
+			case decision := <-respond:
+				return decision
 			case <-ctx.Done():
-				return false
+				return agent.Deny
 			}
 		}
 
