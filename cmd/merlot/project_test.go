@@ -382,3 +382,23 @@ func TestDescribeSetup_LeavesOutWhatDoesNotExist(t *testing.T) {
 		}
 	}
 }
+
+func TestStartSessions(t *testing.T) {
+	root := t.TempDir()
+
+	w, notice := startSessions(root, "/work/repo", config.SessionSettings{Enabled: false})
+	if w != nil || notice != "sessions: off (settings.json)" {
+		t.Errorf("off: writer=%v notice=%q", w, notice)
+	}
+
+	w, notice = startSessions(root, "/work/repo", config.SessionSettings{Enabled: true})
+	if w == nil {
+		t.Fatal("on: expected a writer")
+	}
+	if want := filepath.Join(root, "-work-repo"); w.Dir() != want || notice != "sessions: saved in "+want {
+		t.Errorf("on: dir=%q notice=%q, want %q", w.Dir(), notice, want)
+	}
+	if entries, _ := os.ReadDir(root); len(entries) != 0 {
+		t.Errorf("expected nothing created before the first message, got %d entries", len(entries))
+	}
+}

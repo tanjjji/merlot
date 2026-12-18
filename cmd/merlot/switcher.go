@@ -10,6 +10,7 @@ import (
 	"github.com/tanjjji/merlot/internal/provider/anthropic"
 	"github.com/tanjjji/merlot/internal/provider/google"
 	"github.com/tanjjji/merlot/internal/provider/openaicompat"
+	"github.com/tanjjji/merlot/internal/session"
 	"github.com/tanjjji/merlot/internal/tui"
 )
 
@@ -78,6 +79,7 @@ type switcher struct {
 	env         *target
 	catalogPath string
 	statePath   string
+	sessions    *session.Writer
 
 	active target
 }
@@ -154,9 +156,15 @@ func (s *switcher) apply(t target, p provider.Provider) bool {
 	reset := s.active.api != "" && s.active.api != t.api
 	if reset {
 		s.agent.Reset()
+		if s.sessions != nil {
+			s.sessions.Rotate()
+		}
 	}
 	s.agent.Provider = p
 	s.active = t
+	if s.sessions != nil {
+		s.sessions.SetModel(session.Model{Provider: t.provider, Name: t.model, API: t.api})
+	}
 	return reset
 }
 

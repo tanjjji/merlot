@@ -8,6 +8,7 @@ import (
 	"github.com/tanjjji/merlot/internal/agent"
 	"github.com/tanjjji/merlot/internal/config"
 	"github.com/tanjjji/merlot/internal/instructions"
+	"github.com/tanjjji/merlot/internal/session"
 	"github.com/tanjjji/merlot/internal/skills"
 	"github.com/tanjjji/merlot/internal/tool"
 )
@@ -100,6 +101,14 @@ func loadSkills(workDir string, s config.SkillSettings) (found []skills.Skill, n
 		notice = "skills: " + strings.Join(parts, " · ")
 	}
 	return r.Skills, notice, warnings
+}
+
+func startSessions(dir, workDir string, s config.SessionSettings) (*session.Writer, string) {
+	if !s.Enabled {
+		return nil, "sessions: off (settings.json)"
+	}
+	w := session.NewWriter(dir, workDir)
+	return w, "sessions: saved in " + w.Dir()
 }
 
 func newTools(workDir string, found []skills.Skill) *tool.Registry {

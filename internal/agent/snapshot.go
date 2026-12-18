@@ -25,6 +25,8 @@ type Snapshot struct {
 	LastUsage         Usage
 	LastUsageMessages int
 	SessionUsage      Usage
+
+	RecordErr error
 }
 
 func (a *Agent) Snapshot() Snapshot {
@@ -43,6 +45,7 @@ func (a *Agent) Snapshot() Snapshot {
 		LastUsage:         a.lastUsage,
 		LastUsageMessages: a.lastUsageCover,
 		SessionUsage:      a.sessionUsage,
+		RecordErr:         a.recordErr,
 	}
 }
 
@@ -157,42 +160,15 @@ type exportTool struct {
 	InputSchema any    `json:"input_schema"`
 }
 
-type exportText struct {
-	Type      string `json:"type"`
-	Text      string `json:"text"`
-	Signature string `json:"signature,omitempty"`
-}
-
-type exportToolCall struct {
-	Type      string `json:"type"`
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Input     any    `json:"input"`
-	Signature string `json:"signature,omitempty"`
-}
-
-type exportToolResult struct {
-	Type       string `json:"type"`
-	ToolCallID string `json:"tool_call_id"`
-	Name       string `json:"name"`
-	Content    string `json:"content"`
-	IsError    bool   `json:"is_error"`
-}
-
-type exportMessage struct {
-	Role    message.Role `json:"role"`
-	Content []any        `json:"content"`
-}
-
 type exportUsage struct {
 	InputTokens  int `json:"input_tokens"`
 	OutputTokens int `json:"output_tokens"`
 }
 
 type exportSnapshot struct {
-	System   string          `json:"system"`
-	Tools    []exportTool    `json:"tools"`
-	Messages []exportMessage `json:"messages"`
+	System   string            `json:"system"`
+	Tools    []exportTool      `json:"tools"`
+	Messages []message.Message `json:"messages"`
 	Usage    struct {
 		LastRequest exportUsage `json:"last_request"`
 		Session     exportUsage `json:"session"`
@@ -213,26 +189,12 @@ func (s Snapshot) encode() ([]byte, error) {
 	out := exportSnapshot{
 		System:   s.System,
 		Tools:    make([]exportTool, 0, len(s.Tools)),
-		Messages: make([]exportMessage, 0, len(s.Messages)),
+		Messages: append([]message.Message{}, s.Messages...),
 	}
 	out.Usage.LastRequest = exportUsage(s.LastUsage)
 	out.Usage.Session = exportUsage(s.SessionUsage)
 	for _, t := range s.Tools {
 		out.Tools = append(out.Tools, exportTool{Name: t.Name, Description: t.Description, InputSchema: jsonValue(t.InputSchema)})
-	}
-	for _, m := range s.Messages {
-		em := exportMessage{Role: m.Role, Content: make([]any, 0, len(m.Content))}
-		for _, block := range m.Content {
-			switch v := block.(type) {
-			case message.TextBlock:
-				em.Content = append(em.Content, exportText{Type: "text", Text: v.Text, Signature: v.Signature})
-			case message.ToolCallBlock:
-				em.Content = append(em.Content, exportToolCall{Type: "tool_call", ID: v.ID, Name: v.Name, Input: jsonValue(v.Input), Signature: v.Signature})
-			case message.ToolResultBlock:
-				em.Content = append(em.Content, exportToolResult{Type: "tool_result", ToolCallID: v.ToolCallID, Name: v.Name, Content: v.Content, IsError: v.IsError})
-			}
-		}
-		out.Messages = append(out.Messages, em)
 	}
 
 	var buf bytes.Buffer

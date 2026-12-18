@@ -33,6 +33,10 @@ type Instruction = instructions.File
 
 type Skill = skills.Skill
 
+type Recorder interface {
+	Record(m message.Message, usage *Usage) error
+}
+
 type Agent struct {
 	Provider provider.Provider
 	Tools    *tool.Registry
@@ -41,6 +45,8 @@ type Agent struct {
 	Instructions []Instruction
 	Skills       []Skill
 	Setup        Setup
+
+	Recorder Recorder
 
 	MaxIterations int
 
@@ -54,6 +60,7 @@ type Agent struct {
 	lastUsage      Usage
 	lastUsageCover int
 	sessionUsage   Usage
+	recordErr      error
 }
 
 func New(p provider.Provider, tools *tool.Registry) *Agent {
@@ -64,6 +71,17 @@ func (a *Agent) Reset() {
 	a.History = nil
 	a.lastUsage = Usage{}
 	a.lastUsageCover = 0
+	a.recordErr = nil
+}
+
+func (a *Agent) appendHistory(m message.Message, usage *Usage) {
+	a.History = append(a.History, m)
+	if a.Recorder == nil || a.recordErr != nil {
+		return
+	}
+	if err := a.Recorder.Record(m, usage); err != nil {
+		a.recordErr = err
+	}
 }
 
 func (a *Agent) system() string {
@@ -109,10 +127,10 @@ func (a *Agent) maxIterations() int {
 }
 
 func (a *Agent) RunTurn(ctx context.Context, userInput string, ask PermissionAsker) error {
-	a.History = append(a.History, message.Message{
+	a.appendHistory(message.Message{
 		Role:    message.RoleUser,
 		Content: []message.ContentBlock{message.TextBlock{Text: userInput}},
-	})
+	}, nil)
 
 	max := a.maxIterations()
 	for i := 0; i < max; i++ {
@@ -125,7 +143,7 @@ func (a *Agent) RunTurn(ctx context.Context, userInput string, ask PermissionAsk
 			return fmt.Errorf("agent: provider complete: %w", err)
 		}
 
-		a.History = append(a.History, resp.Message)
+		a.appendHistory(resp.Message, &resp.Usage)
 		a.recordUsage(resp.Usage)
 		if text := resp.Message.Text(); text != "" && a.OnAssistantText != nil {
 			a.OnAssistantText(text)
@@ -148,10 +166,10 @@ func (a *Agent) RunTurn(ctx context.Context, userInput string, ask PermissionAsk
 			return nil
 		}
 
-		a.History = append(a.History, message.Message{
+		a.appendHistory(message.Message{
 			Role:    message.RoleUser,
 			Content: results,
-		})
+		}, nil)
 	}
 
 	return fmt.Errorf("agent: hit the %d-iteration limit without finishing the turn", max)

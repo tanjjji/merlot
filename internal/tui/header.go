@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 
@@ -33,6 +34,7 @@ type sessionInfo struct {
 	messages  int
 	tokens    int
 	estimated bool
+	recordErr error
 }
 
 func (m *Model) refreshSession() {
@@ -49,8 +51,13 @@ func (m *Model) refreshSession() {
 	for _, f := range s.Instructions {
 		info.truncated[f.Path] = f.Truncated
 	}
+	info.recordErr = s.RecordErr
+	failed := s.RecordErr != nil && !errors.Is(s.RecordErr, m.session.recordErr)
 	m.session = info
 	m.layout()
+	if failed {
+		m.Warn(s.RecordErr.Error() + " · this session is no longer being saved")
+	}
 }
 
 func (m *Model) renderHeader(width int) []string {

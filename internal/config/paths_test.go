@@ -32,6 +32,7 @@ func TestResolvePaths_FollowsXDGOutsideDev(t *testing.T) {
 		Catalog:  filepath.Join(configHome, "merlot", "models.json"),
 		Settings: filepath.Join(configHome, "merlot", "settings.json"),
 		State:    filepath.Join(stateHome, "merlot", "state.json"),
+		Sessions: filepath.Join(stateHome, "merlot", "sessions"),
 	}
 	for _, env := range []string{"", "prod", "development"} {
 		got, err := resolvePaths(env, noRepo(t))
@@ -62,6 +63,9 @@ func TestResolvePaths_StateDefaultsToLocalState(t *testing.T) {
 		if want := filepath.Join(home, ".local", "state", "merlot", "state.json"); got.State != want {
 			t.Errorf("XDG_STATE_HOME=%q: state = %q, want %q", stateHome, got.State, want)
 		}
+		if want := filepath.Join(home, ".local", "state", "merlot", "sessions"); got.Sessions != want {
+			t.Errorf("XDG_STATE_HOME=%q: sessions = %q, want %q", stateHome, got.Sessions, want)
+		}
 	}
 }
 
@@ -76,6 +80,7 @@ func TestResolvePaths_DevKeepsEverythingInTheCheckout(t *testing.T) {
 		Catalog:  filepath.Join(dir, "models.json"),
 		Settings: filepath.Join(dir, "settings.json"),
 		State:    filepath.Join(dir, "state.json"),
+		Sessions: filepath.Join(dir, "sessions"),
 	}
 	if got != want {
 		t.Errorf("got %+v, want %+v", got, want)

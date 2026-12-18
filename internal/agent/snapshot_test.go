@@ -292,7 +292,7 @@ func TestSave_WritesTheContextAsNeutralJSON(t *testing.T) {
 		t.Fatalf("got %d messages, want 3", len(got.Messages))
 	}
 	call := got.Messages[1].Content[0]
-	if call["type"] != "tool_call" || call["input"] != `{"command":` || call["signature"] != "sig" {
+	if _, ok := call["input"]; ok || call["type"] != "tool_call" || call["input_raw"] != `{"command":` || call["signature"] != "sig" {
 		t.Errorf("tool call = %+v", call)
 	}
 	result := got.Messages[2].Content[0]

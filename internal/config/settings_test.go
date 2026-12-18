@@ -158,3 +158,26 @@ func TestSaveSettings_WritesTheDefaultsAsEditableJSON(t *testing.T) {
 		t.Errorf("expected only settings.json in the dir, got %d files", len(files))
 	}
 }
+
+func TestLoadSettings_SessionsDefaultToOn(t *testing.T) {
+	cases := map[string]bool{
+		`{}`:                                 true,
+		`{"instructions":{"enabled":false}}`: true,
+		`{"sessions":{}}`:                    true,
+		`{"sessions":{"enabled":false}}`:     false,
+		`{"sessions":{"enabled":true}}`:      true,
+	}
+	for content, want := range cases {
+		s, err := loadSettingsFrom(t, content)
+		if err != nil {
+			t.Fatalf("%s: %v", content, err)
+		}
+		if s.Sessions.Enabled != want {
+			t.Errorf("%s: sessions.enabled = %v, want %v", content, s.Sessions.Enabled, want)
+		}
+	}
+
+	if _, err := loadSettingsFrom(t, `{"sessions":{"enable":false}}`); err == nil {
+		t.Error("expected an unknown sessions key to be rejected")
+	}
+}

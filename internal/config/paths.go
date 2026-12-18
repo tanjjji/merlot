@@ -18,6 +18,7 @@ type Paths struct {
 	Catalog  string
 	Settings string
 	State    string
+	Sessions string
 }
 
 func ResolvePaths() (Paths, error) {
@@ -50,6 +51,7 @@ func pathsIn(configDir, stateDir string) Paths {
 		Catalog:  filepath.Join(configDir, "models.json"),
 		Settings: filepath.Join(configDir, "settings.json"),
 		State:    filepath.Join(stateDir, "state.json"),
+		Sessions: filepath.Join(stateDir, "sessions"),
 	}
 }
 

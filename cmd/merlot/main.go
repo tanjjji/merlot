@@ -73,14 +73,20 @@ func run() error {
 	a.Skills = found
 	a.Setup = describeSetup(workDir, settings, files, found, tools)
 
-	sw := &switcher{agent: a, catalog: catalog, env: env, catalogPath: paths.Catalog, statePath: paths.State}
+	sessions, sessionsNotice := startSessions(paths.Sessions, workDir, settings.Sessions)
+	if sessions != nil {
+		a.Recorder = sessions
+		defer sessions.Close()
+	}
+
+	sw := &switcher{agent: a, catalog: catalog, env: env, catalogPath: paths.Catalog, statePath: paths.State, sessions: sessions}
 	notice, err := sw.start(state, hasState)
 	if err != nil {
 		return err
 	}
 
 	model := tui.NewModel(a, sw)
-	for _, n := range []string{notice, settingsNotice, instructionsNotice, skillsNotice} {
+	for _, n := range []string{notice, settingsNotice, instructionsNotice, skillsNotice, sessionsNotice} {
 		if n != "" {
 			model.Notify(n)
 		}

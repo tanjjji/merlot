@@ -27,9 +27,14 @@ type SkillSettings struct {
 	Global  SkillScope `json:"global"`
 }
 
+type SessionSettings struct {
+	Enabled bool `json:"enabled"`
+}
+
 type Settings struct {
 	Instructions InstructionSettings `json:"instructions"`
 	Skills       SkillSettings       `json:"skills"`
+	Sessions     SessionSettings     `json:"sessions"`
 }
 
 func DefaultSettings() Settings {
@@ -43,6 +48,7 @@ func DefaultSettings() Settings {
 			Project: SkillScope{Enabled: true, Dirs: []string{".claude/skills", ".agents/skills"}},
 			Global:  SkillScope{Enabled: true, Dirs: []string{"~/.claude/skills", "~/.agents/skills"}},
 		},
+		Sessions: SessionSettings{Enabled: true},
 	}
 }
 

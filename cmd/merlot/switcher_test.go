@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,6 +12,7 @@ import (
 	"github.com/tanjjji/merlot/internal/message"
 	"github.com/tanjjji/merlot/internal/provider/anthropic"
 	"github.com/tanjjji/merlot/internal/provider/openaicompat"
+	"github.com/tanjjji/merlot/internal/session"
 	"github.com/tanjjji/merlot/internal/tool"
 )
 
@@ -204,4 +207,67 @@ func TestSwitcher_StartPrecedence(t *testing.T) {
 			t.Errorf("expected an error pointing at models.json, got %v", err)
 		}
 	})
+}
+
+func sessionLines(t *testing.T, path string) []map[string]any {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []map[string]any
+	for _, text := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		var l map[string]any
+		if err := json.Unmarshal([]byte(text), &l); err != nil {
+			t.Fatalf("invalid line %s: %v", text, err)
+		}
+		lines = append(lines, l)
+	}
+	return lines
+}
+
+func TestSwitcher_RecordsModelChangesAndRotatesOnAPIChange(t *testing.T) {
+	s, a := newTestSwitcher(t)
+	root := t.TempDir()
+	s.sessions = session.NewWriter(root, "/work")
+	a.Recorder = s.sessions
+	if _, err := s.start(config.State{Provider: "ollama", Model: "qwen3-coder"}, true); err != nil {
+		t.Fatal(err)
+	}
+	hi := someHistory()[0]
+	if err := s.sessions.Record(hi, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := s.Use("openrouter", "qwen3-coder"); err != nil {
+		t.Fatal(err)
+	}
+	if reset, err := s.Use("anthropic", "claude-opus-5-5"); err != nil || !reset {
+		t.Fatalf("reset=%v err=%v", reset, err)
+	}
+	if err := s.sessions.Record(hi, nil); err != nil {
+		t.Fatal(err)
+	}
+	s.sessions.Close()
+
+	files, _ := filepath.Glob(filepath.Join(root, "*", "*.jsonl"))
+	if len(files) != 2 {
+		t.Fatalf("got %d session files, want one per api: %v", len(files), files)
+	}
+	var first, second []map[string]any
+	for _, f := range files {
+		lines := sessionLines(t, f)
+		if lines[0]["api"] == "openai" {
+			first = lines
+		} else {
+			second = lines
+		}
+	}
+
+	if len(first) != 3 || first[0]["provider"] != "ollama" || first[2]["type"] != "model" || first[2]["provider"] != "openrouter" {
+		t.Errorf("openai session = %v, want header (ollama), message, model change to openrouter", first)
+	}
+	if len(second) != 2 || second[0]["provider"] != "anthropic" || second[0]["model"] != "claude-opus-5-5" {
+		t.Errorf("anthropic session = %v, want header (anthropic) and one message", second)
+	}
 }

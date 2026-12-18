@@ -15,14 +15,14 @@ go build -o merlot ./cmd/merlot
 
 ### Runtime files
 
-merlot reads `models.json` and `settings.json`, which you edit, and writes `state.json` for itself. Where they live depends on the `ENVIRONMENT` variable, which can also come from the `.env` file:
+merlot reads `models.json` and `settings.json`, which you edit, and writes `state.json` and the `sessions/` directory for itself. Where they live depends on the `ENVIRONMENT` variable, which can also come from the `.env` file:
 
-| `ENVIRONMENT` | `models.json`, `settings.json` | `state.json` |
+| `ENVIRONMENT` | `models.json`, `settings.json` | `state.json`, `sessions/` |
 |---|---|---|
 | unset, or anything but `dev` | `$XDG_CONFIG_HOME/merlot` (default `~/.config/merlot`) | `$XDG_STATE_HOME/merlot` (default `~/.local/state/merlot`) |
 | `dev` | `.config/` at the root of merlot's checkout | the same `.config/` |
 
-On macOS and Windows, which have no XDG directories, all three go in the platform's user config directory (`~/Library/Application Support/merlot`, `%AppData%\merlot`).
+On macOS and Windows, which have no XDG directories, all of them go in the platform's user config directory (`~/Library/Application Support/merlot`, `%AppData%\merlot`).
 
 `dev` is for working on merlot itself: the files sit next to the code, in a directory git ignores. merlot finds its checkout from the source path compiled into the binary, so it must be built inside the checkout (`go build`, `go run` or `go install ./cmd/merlot`) and without `-trimpath`; if the checkout can't be found, merlot stops at startup with an error.
 
@@ -99,7 +99,8 @@ With `google`, the adapter sends each thought signature back on the part it came
     "enabled": true,
     "project": { "enabled": true, "dirs": [".claude/skills", ".agents/skills"] },
     "global": { "enabled": true, "dirs": ["~/.claude/skills", "~/.agents/skills"] }
-  }
+  },
+  "sessions": { "enabled": true }
 }
 ```
 
@@ -112,6 +113,7 @@ With `google`, the adapter sends each thought signature back on the part it came
 | `skills.project.dirs` | as above | Paths relative to the project root, searched in this order; absolute paths, `~` and `..` are rejected |
 | `skills.global.enabled` | `true` | Global skills: the ones installed on the machine, shared by every project |
 | `skills.global.dirs` | as above | Absolute paths or paths starting with `~/`, searched in this order |
+| `sessions.enabled` | `true` | `false` stops conversations from being saved to `sessions/` |
 
 A key left out keeps its default, so a file with just `{"skills": {"global": {"enabled": false}}}` also works, and a file written before a section existed still gets that section's defaults. Unknown keys and invalid entries stop merlot at startup with an error.
 
@@ -143,6 +145,26 @@ merlot looks for `<dir>/<name>/SKILL.md` in each directory of the enabled levels
 - A skill with `disable-model-invocation: true` is meant to be started by you, not the model. merlot can't start skills by hand yet, so these are left out and listed as user-only when merlot starts.
 - A `SKILL.md` that can't be read or has invalid frontmatter is skipped with a warning when merlot starts; the skills that were loaded are listed in the same place, grouped by level.
 
+### Sessions
+
+Each conversation is saved while it happens, so a crash loses at most the line being written. The file is `sessions/<project>/<id>.jsonl` in the state directory (see [Runtime files](#runtime-files)): `<project>` is the working directory with `/` replaced by `-`, and `<id>` is the start time plus a random suffix, such as `20261218-093015-a1b2c3`, so the files sort by date. The directory is created with mode `700` and each file with mode `600`, since tool output can hold secrets. Nothing is written until the first message, so opening and closing merlot leaves no file behind.
+
+Each line is one JSON object, appended and never rewritten:
+
+```jsonl
+{"type":"session","version":1,"id":"20261218-093015-a1b2c3","created_at":"…","work_dir":"/home/you/project","provider":"anthropic","model":"claude-opus-5-5","api":"anthropic"}
+{"type":"message","at":"…","message":{"role":"user","content":[{"type":"text","text":"list the files"}]}}
+{"type":"message","at":"…","message":{"role":"assistant","content":[{"type":"tool_call","id":"toolu_1","name":"Bash","input":{"command":"ls"}}]},"usage":{"input_tokens":1200,"output_tokens":80}}
+{"type":"message","at":"…","message":{"role":"user","content":[{"type":"tool_result","tool_call_id":"toolu_1","name":"Bash","content":"…","is_error":false}]}}
+{"type":"model","at":"…","provider":"anthropic","model":"claude-sonnet-5-5","api":"anthropic"}
+```
+
+- `session` opens the file: the session id, when it started, the working directory and the model in use when the first message was sent.
+- `message` is one message of the history, in the same shape as the messages in `/context save`. The model's replies carry the token usage the provider reported. A tool call whose input isn't valid JSON keeps it as a string in `input_raw`.
+- `model` records a `/model` switch to another model with the same `api`. Switching to a different `api` starts a new conversation, and so a new file.
+
+The system prompt is not saved. If a write fails, merlot warns once and stops saving that conversation instead of leaving a file with gaps; the conversation itself goes on. merlot doesn't read these files back yet.
+
 ### Controls
 
 - `Enter` sends a message.
@@ -154,10 +176,10 @@ merlot looks for `<dir>/<name>/SKILL.md` in each directory of the enabled levels
 
 ## Flow
 
-1. **Startup** (`cmd/merlot`): load `.env`, resolve where the runtime files live, read `models.json` and `state.json`, read `settings.json` (creating it with the defaults if missing), build the provider for the chosen model, resolve the working directory, load the project instruction files and skills when they are enabled, register the `Bash` tool (and `Skill` when skills were found) and start the TUI.
-2. **Turn** (`internal/agent`): your message is appended to the history and sent to the model together with the system prompt (including the project instructions and the list of skills) and the tool definitions.
+1. **Startup** (`cmd/merlot`): load `.env`, resolve where the runtime files live, read `models.json` and `state.json`, read `settings.json` (creating it with the defaults if missing), build the provider for the chosen model, resolve the working directory, load the project instruction files and skills when they are enabled, register the `Bash` tool (and `Skill` when skills were found), prepare the session file when sessions are on and start the TUI.
+2. **Turn** (`internal/agent`): your message is appended to the history (and to the session file, when sessions are on) and sent to the model together with the system prompt (including the project instructions and the list of skills) and the tool definitions.
 3. **Tool calls**: if the model asks for tools, each call is shown in the TUI and waits for your approval. An approved `Bash` call runs via `sh -c` in the working directory, with a 2-minute default timeout and output capped at 30 KB; an approved `Skill` call returns that skill's instructions, also capped at 30 KB. A denied or failed call goes back to the model as an error result.
-4. **Loop**: the tool results are appended to the history and the model is called again. The turn ends when the model replies without tool calls, or after 30 model round-trips.
+4. **Loop**: the model's reply and the tool results are appended to the history and the session file, and the model is called again. The turn ends when the model replies without tool calls, or after 30 model round-trips.
 5. **Usage**: each response's token usage is normalized by its adapter (input includes cached prompt tokens, output includes reasoning tokens) and summed for the session, shown in the status line as `in / out`. `/context` uses the last request's usage as the real token count and estimates only what was added after it; when the provider reports no usage, every count is estimated from text size.
 
 Providers (`internal/provider`) translate between the harness's provider-agnostic message types (`internal/message`) and each API's wire format, so the loop never deals with a specific API.
@@ -175,6 +197,7 @@ internal/provider/           Provider interface
   openaicompat/              Chat Completions adapter
   google/                    Gemini generateContent adapter
   providertest/              shared contract scenarios for adapters
+internal/session/            session files (JSONL)
 internal/skills/             skill discovery and SKILL.md frontmatter
 internal/tool/               Tool interface, registry, Bash and Skill
 internal/tui/                Bubble Tea interface
