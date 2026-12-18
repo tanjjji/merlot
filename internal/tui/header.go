@@ -125,14 +125,31 @@ func (s sessionInfo) contextRows(width int) []string {
 		})
 	}
 
-	lw, fw := blockWidth(left), blockWidth(files)
-	if room := width - lw - fw - 2*headerGap; room >= minSkillsWidth {
-		return columns(left, files, skills(room))
+	top := [][]string{left}
+	if len(s.setup.Instructions) > 0 {
+		top = append(top, files)
 	}
-	if lw+headerGap+fw <= width {
-		return append(columns(left, files), skills(width)...)
+	used := headerGap * (len(top) - 1)
+	for _, b := range top {
+		used += blockWidth(b)
 	}
-	return append(append(left, files...), skills(width)...)
+
+	var below []string
+	switch {
+	case len(s.setup.Skills) == 0:
+	case width-used-headerGap >= minSkillsWidth:
+		return columns(append(top, skills(width-used-headerGap))...)
+	default:
+		below = skills(width)
+	}
+	if used <= width {
+		return append(columns(top...), below...)
+	}
+	var stacked []string
+	for _, b := range top {
+		stacked = append(stacked, b...)
+	}
+	return append(stacked, below...)
 }
 
 func headerGroup(title string, items []agent.Check, prefix string, nameStyle lipgloss.Style, extra func(c agent.Check, used int) string) []string {

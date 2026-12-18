@@ -107,15 +107,32 @@ func TestHeader_MarksWhatSettingsLeftOut(t *testing.T) {
 	}
 }
 
-func TestHeader_GroupsWithNothingFoundShowAnX(t *testing.T) {
+func TestHeader_HidesGroupsWithNothingFound(t *testing.T) {
 	a := agent.New(nil, tool.NewRegistry())
 	a.Setup = agent.Setup{Tools: []agent.Check{{Name: "Bash", Loaded: true}}}
 	h := headerText(sizedModel(a, 120, 30))
-	if got := h[3]; got != "   system prompt ✓    context files: ✗    skills: ✗" {
+	if got := h[3]; got != "   system prompt ✓" {
 		t.Errorf("groups line = %q", got)
 	}
-	if text := strings.Join(h, "\n"); !strings.Contains(text, "Bash ✓") || strings.Contains(text, "Skill") {
+	text := strings.Join(h, "\n")
+	if !strings.Contains(text, "Bash ✓") || strings.Contains(text, "Skill") {
 		t.Errorf("expected only Bash under tools:\n%s", text)
+	}
+	if strings.Contains(text, "context files") || strings.Contains(text, "skills") {
+		t.Errorf("groups with nothing found should be hidden:\n%s", text)
+	}
+
+	a.Setup.Instructions = []agent.Check{{Name: "CLAUDE.md", Off: true}}
+	text = strings.Join(headerText(sizedModel(a, 120, 30)), "\n")
+	if !strings.Contains(text, "context files:") || !strings.Contains(text, "- CLAUDE.md ✗ off") || strings.Contains(text, "skills") {
+		t.Errorf("a file left out by the settings should be listed, skills still hidden:\n%s", text)
+	}
+
+	a.Setup.Instructions = nil
+	a.Setup.Skills = []agent.Check{{Name: "global", Off: true, Items: []string{"pdf"}}}
+	text = strings.Join(headerText(sizedModel(a, 120, 30)), "\n")
+	if strings.Contains(text, "context files") || !strings.Contains(text, "global ✗ off (pdf)") {
+		t.Errorf("skills left out should be listed, context files hidden:\n%s", text)
 	}
 
 	h = headerText(newTestModel(t))
