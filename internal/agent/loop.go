@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/tanjjji/merlot/internal/instructions"
@@ -14,6 +15,11 @@ import (
 )
 
 const defaultMaxIterations = 30
+
+const (
+	DeniedResult      = "user denied permission for this tool call"
+	InterruptedResult = "merlot exited before this tool call finished"
+)
 
 const systemPrompt = `You are a coding assistant with access to a shell tool. Use it to read, search, and modify code as needed to help the user.`
 
@@ -72,6 +78,42 @@ func (a *Agent) Reset() {
 	a.lastUsage = Usage{}
 	a.lastUsageCover = 0
 	a.recordErr = nil
+}
+
+type Restored struct {
+	Messages          []message.Message
+	LastUsage         Usage
+	LastUsageMessages int
+	SessionUsage      Usage
+}
+
+func (a *Agent) Restore(r Restored) int {
+	a.History = slices.Clone(r.Messages)
+	a.lastUsage = r.LastUsage
+	a.lastUsageCover = r.LastUsageMessages
+	a.sessionUsage = r.SessionUsage
+	a.recordErr = nil
+	return a.closeOpenToolCalls()
+}
+
+func (a *Agent) closeOpenToolCalls() int {
+	if len(a.History) == 0 {
+		return 0
+	}
+	last := a.History[len(a.History)-1]
+	if last.Role != message.RoleAssistant {
+		return 0
+	}
+	var results []message.ContentBlock
+	for _, block := range last.Content {
+		if call, ok := block.(message.ToolCallBlock); ok {
+			results = append(results, message.ToolResultBlock{ToolCallID: call.ID, Name: call.Name, Content: InterruptedResult, IsError: true})
+		}
+	}
+	if len(results) > 0 {
+		a.appendHistory(message.Message{Role: message.RoleUser, Content: results}, nil)
+	}
+	return len(results)
 }
 
 func (a *Agent) appendHistory(m message.Message, usage *Usage) {
@@ -193,7 +235,7 @@ func (a *Agent) executeToolCall(ctx context.Context, call message.ToolCallBlock,
 	}
 
 	if !ask(call.Name, call.Input) {
-		return finish(tool.ErrorResultf("user denied permission for this tool call"))
+		return finish(tool.ErrorResultf(DeniedResult))
 	}
 
 	result, err := t.Execute(ctx, call.Input)

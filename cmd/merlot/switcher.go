@@ -163,9 +163,13 @@ func (s *switcher) apply(t target, p provider.Provider) bool {
 	s.agent.Provider = p
 	s.active = t
 	if s.sessions != nil {
-		s.sessions.SetModel(session.Model{Provider: t.provider, Name: t.model, API: t.api})
+		s.sessions.SetModel(s.activeModel())
 	}
 	return reset
+}
+
+func (s *switcher) activeModel() session.Model {
+	return session.Model{Provider: s.active.provider, Name: s.active.model, API: s.active.api}
 }
 
 func (s *switcher) start(state config.State, hasState bool) (string, error) {

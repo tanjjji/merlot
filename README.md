@@ -8,10 +8,10 @@ Requires Go 1.25+.
 
 ```sh
 go build -o merlot ./cmd/merlot
-./merlot [path]
+./merlot [-r [id]] [path]
 ```
 
-`path` is the directory the agent works in; it defaults to the current directory.
+`path` is the directory the agent works in; it defaults to the current directory. `-r` (or `-resume`) picks up a saved conversation instead of starting a new one: see [Resuming a session](#resuming-a-session). Flags go before the path.
 
 ### Runtime files
 
@@ -163,7 +163,24 @@ Each line is one JSON object, appended and never rewritten:
 - `message` is one message of the history, in the same shape as the messages in `/context save`. The model's replies carry the token usage the provider reported. A tool call whose input isn't valid JSON keeps it as a string in `input_raw`.
 - `model` records a `/model` switch to another model with the same `api`. Switching to a different `api` starts a new conversation, and so a new file.
 
-The system prompt is not saved. If a write fails, merlot warns once and stops saving that conversation instead of leaving a file with gaps; the conversation itself goes on. merlot doesn't read these files back yet.
+The system prompt is not saved. If a write fails, merlot warns once and stops saving that conversation instead of leaving a file with gaps; the conversation itself goes on.
+
+#### Resuming a session
+
+```sh
+merlot -r                          # the session of this project with the most recent activity
+merlot -r 20261218-0930            # the session whose id is, or starts with, 20261218-0930
+merlot -r 20261218-0930 ../other   # the same, for another project
+```
+
+Only sessions recorded for the same working directory are considered. Without an id, merlot takes the one with the most recent activity, so a session resumed yesterday counts as newer than one started this morning; if the project has none yet, it starts a new session and says so. With an id, a full id or any prefix that matches a single session works; a prefix that matches several lists them, and one that matches none is an error. A single argument after `-r` is taken as the path when a directory with that name exists, and as the id otherwise.
+
+The conversation comes back as it was: the TUI redraws it, the token counts in the header, the status line and `/context` continue from where they stopped, and new messages are appended to the same file. The system prompt is built again from the current instruction files, skills and tools.
+
+- The session must have been recorded with the same `api` as the model merlot starts with, since signatures and tool call ids don't carry over between APIs. Otherwise merlot stops with an error naming both; pick a model of the session's `api` with `/model` (the choice is saved for the next start) and resume again. Another model or provider with the same `api` is fine, and the switch is recorded in the file.
+- If merlot stopped while a tool call was running, that call is closed with an error result (`merlot exited before this tool call finished`), which is also written to the file, and a warning says so.
+- A last line cut short by a crash is dropped with a warning, and removed from the file when the session continues. Any other damaged line, or a file written by a newer merlot, stops startup with an error naming the file and line.
+- Resuming needs `sessions.enabled`; with it off, `-r` is an error.
 
 ### Controls
 
@@ -176,7 +193,7 @@ The system prompt is not saved. If a write fails, merlot warns once and stops sa
 
 ## Flow
 
-1. **Startup** (`cmd/merlot`): load `.env`, resolve where the runtime files live, read `models.json` and `state.json`, read `settings.json` (creating it with the defaults if missing), build the provider for the chosen model, resolve the working directory, load the project instruction files and skills when they are enabled, register the `Bash` tool (and `Skill` when skills were found), prepare the session file when sessions are on and start the TUI.
+1. **Startup** (`cmd/merlot`): parse the flags, load `.env`, resolve where the runtime files live, read `models.json` and `state.json`, read `settings.json` (creating it with the defaults if missing), build the provider for the chosen model, resolve the working directory, load the project instruction files and skills when they are enabled, register the `Bash` tool (and `Skill` when skills were found), prepare the session file when sessions are on, restore the session asked for with `-r` and start the TUI.
 2. **Turn** (`internal/agent`): your message is appended to the history (and to the session file, when sessions are on) and sent to the model together with the system prompt (including the project instructions and the list of skills) and the tool definitions.
 3. **Tool calls**: if the model asks for tools, each call is shown in the TUI and waits for your approval. An approved `Bash` call runs via `sh -c` in the working directory, with a 2-minute default timeout and output capped at 30 KB; an approved `Skill` call returns that skill's instructions, also capped at 30 KB. A denied or failed call goes back to the model as an error result.
 4. **Loop**: the model's reply and the tool results are appended to the history and the session file, and the model is called again. The turn ends when the model replies without tool calls, or after 30 model round-trips.

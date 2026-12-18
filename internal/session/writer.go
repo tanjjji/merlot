@@ -95,6 +95,12 @@ func (w *Writer) Dir() string {
 	return w.dir
 }
 
+func (w *Writer) ID() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.id
+}
+
 func (w *Writer) SetModel(m Model) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -136,6 +142,29 @@ func (w *Writer) Rotate() {
 	w.err = nil
 }
 
+func (w *Writer) Continue(t Transcript) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.file != nil {
+		w.file.Close()
+		w.file = nil
+	}
+	if t.partialTail {
+		if err := os.Truncate(t.Path, t.size); err != nil {
+			return fmt.Errorf("session: %w", err)
+		}
+	}
+	f, err := os.OpenFile(t.Path, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		return fmt.Errorf("session: %w", err)
+	}
+	w.file = f
+	w.id = t.ID
+	w.model = t.Model
+	w.err = nil
+	return nil
+}
+
 func (w *Writer) Close() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -152,7 +181,7 @@ func (w *Writer) open() {
 		w.fail(err)
 		return
 	}
-	path := filepath.Join(w.dir, w.id+".jsonl")
+	path := filepath.Join(w.dir, w.id+fileExt)
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|os.O_APPEND, 0o600)
 	if err != nil {
 		w.fail(err)

@@ -82,9 +82,10 @@ type Model struct {
 	header    string
 	height    int
 
-	pendingAsk *pendingPermission
-	processing bool
-	ready      bool
+	pendingAsk    *pendingPermission
+	processing    bool
+	ready         bool
+	startAtBottom bool
 
 	cancelTurn context.CancelFunc
 

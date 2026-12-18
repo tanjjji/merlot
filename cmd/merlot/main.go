@@ -1,9 +1,10 @@
 package main
 
 import (
+	"errors"
+	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/joho/godotenv"
@@ -13,32 +14,19 @@ import (
 	"github.com/tanjjji/merlot/internal/tui"
 )
 
-func targetDir() (string, error) {
-	if len(os.Args) < 2 {
-		return os.Getwd()
-	}
-	abs, err := filepath.Abs(os.Args[1])
-	if err != nil {
-		return "", fmt.Errorf("resolving path %q: %w", os.Args[1], err)
-	}
-	info, err := os.Stat(abs)
-	if err != nil {
-		return "", fmt.Errorf("target directory %q: %w", abs, err)
-	}
-	if !info.IsDir() {
-		return "", fmt.Errorf("target %q is not a directory", abs)
-	}
-	return abs, nil
-}
-
 func run() error {
-	if err := godotenv.Load(".env"); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("loading .env: %w", err)
+	opts, err := parseArgs(os.Args[1:])
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Print(usage)
+		return nil
 	}
-
-	workDir, err := targetDir()
 	if err != nil {
 		return err
+	}
+	workDir := opts.workDir
+
+	if err := godotenv.Load(".env"); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("loading .env: %w", err)
 	}
 
 	paths, err := config.ResolvePaths()
@@ -85,6 +73,14 @@ func run() error {
 		return err
 	}
 
+	var resume resumed
+	if opts.resume {
+		resume, err = resumeSession(sw, sessions, paths.Sessions, workDir, opts.id)
+		if err != nil {
+			return err
+		}
+	}
+
 	model := tui.NewModel(a, sw)
 	for _, n := range []string{notice, settingsNotice, instructionsNotice, skillsNotice, sessionsNotice} {
 		if n != "" {
@@ -92,6 +88,15 @@ func run() error {
 		}
 	}
 	for _, w := range warnings {
+		model.Warn(w)
+	}
+	if resume.restored {
+		model.ShowHistory()
+	}
+	if resume.notice != "" {
+		model.Notify(resume.notice)
+	}
+	for _, w := range resume.warnings {
 		model.Warn(w)
 	}
 	prog := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion())

@@ -101,7 +101,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.viewport = viewport.New(msg.Width, 1)
 			m.ready = true
 			m.layout()
-			m.viewport.GotoTop()
+			if m.startAtBottom {
+				m.viewport.GotoBottom()
+			} else {
+				m.viewport.GotoTop()
+			}
 		} else {
 			m.viewport.Width = msg.Width
 			m.layout()
